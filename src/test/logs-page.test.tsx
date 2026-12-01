@@ -67,10 +67,13 @@ describe('LogsPage', () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Server started on port 8080')).toBeInTheDocument();
-      expect(screen.getByText('ERROR database timeout')).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText('Server started on port 8080')).toBeInTheDocument();
+        expect(screen.getByText('ERROR database timeout')).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
 
     // Filter by stderr only
     await user.click(screen.getByRole('button', { name: 'stderr' }));

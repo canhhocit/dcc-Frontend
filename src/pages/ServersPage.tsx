@@ -295,10 +295,10 @@ export function ServersPage() {
           variant="outline"
           size="sm"
           onClick={() => handleSwitch(server, '/services')}
-          title="Open VM Services & Live Journalctl"
+          title="Open VM Services & Live Journalctl Logs"
         >
           <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-          Services
+          Services & Logs
         </Button>
 
         {allowDiscover && (

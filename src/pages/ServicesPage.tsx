@@ -24,11 +24,84 @@ import type { LogLine, VmServiceDetailDto, VmServiceDto } from '@/types/api';
 
 const MAX_LOG_BUFFER = 1500;
 
+const SYSTEM_UNIT_PREFIXES = [
+  'systemd-',
+  'dbus',
+  'udev',
+  'plymouth',
+  'snapd',
+  'snap.',
+  'getty@',
+  'serial-getty@',
+  'console-getty',
+  'user@',
+  'user-runtime-dir@',
+  'cloud-',
+  'kmod',
+  'lvm2',
+  'dm-',
+  'blk-availability',
+  'apparmor',
+  'apport',
+  'accounts-daemon',
+  'avahi-',
+  'bluetooth',
+  'chrony',
+  'cron',
+  'cups',
+  'e2scrub',
+  'finalrd',
+  'fstrim',
+  'grub-',
+  'irqbalance',
+  'iscsid',
+  'keyboard-setup',
+  'console-setup',
+  'multipathd',
+  'networkd-dispatcher',
+  'open-iscsi',
+  'packagekit',
+  'polkit',
+  'rpcbind',
+  'rsyslog',
+  'setvtrgb',
+  'thermald',
+  'udisks2',
+  'ufw',
+  'unattended-upgrades',
+  'upower',
+  'wpa_supplicant',
+  'qemu-guest-agent',
+  'open-vm-tools',
+  'vgauth',
+  'ModemManager',
+  'NetworkManager',
+  'ssh.',
+  'sshd.',
+  'networking.',
+  'alsa-',
+  'cryptdisks',
+  'hwclock',
+  'kdump',
+  'motd-news',
+  'ua-timer',
+  'ubuntu-advantage',
+];
+
+function isSystemService(unit: string): boolean {
+  const lower = unit.toLowerCase();
+  return SYSTEM_UNIT_PREFIXES.some((prefix) => lower.startsWith(prefix.toLowerCase()));
+}
+
 export function ServicesPage() {
-  const { activeEnvId, activeEnv, refreshEnvironments } = useEnvironment();
+  const { environments, activeEnvId, activeEnv, setActiveEnvId, refreshEnvironments } = useEnvironment();
   const { pushToast } = useToast();
 
   const isLocal = activeEnv.type === 'LOCAL';
+  const remoteTargets = React.useMemo(
+    () => environments.filter((e) => e.type === 'SSH_LINUX'),
+    [environments],
+  );
   const pinnedSet = React.useMemo(
     () => new Set((activeEnv.pinnedServices ?? []).map((s) => s.toLowerCase())),
     [activeEnv.pinnedServices],
@@ -39,6 +112,7 @@ export function ServicesPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState('');
   const [stateFilter, setStateFilter] = React.useState<'all' | 'active' | 'failed'>('all');
+  const [hideSystem, setHideSystem] = React.useState(true);
 
   const [selectedUnit, setSelectedUnit] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<VmServiceDetailDto | null>(null);
@@ -196,6 +270,10 @@ export function ServicesPage() {
   const filteredServices = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     const matched = services.filter((s) => {
+      const isPinned = pinnedSet.has(s.unit.toLowerCase());
+      if (hideSystem && !isPinned && s.activeState !== 'failed' && isSystemService(s.unit)) {
+        return false;
+      }
       if (stateFilter === 'active' && s.activeState !== 'active') return false;
       if (stateFilter === 'failed' && s.activeState !== 'failed') return false;
       if (!q) return true;
@@ -209,7 +287,7 @@ export function ServicesPage() {
       if (aPinned !== bPinned) return aPinned - bPinned;
       return a.unit.localeCompare(b.unit);
     });
-  }, [services, search, stateFilter, pinnedSet]);
+  }, [services, search, stateFilter, pinnedSet, hideSystem]);
 
   const filteredLogs = React.useMemo(() => {
     const q = logFilter.trim().toLowerCase();
@@ -232,7 +310,36 @@ export function ServicesPage() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+    <div className="space-y-4">
+      {/* Quick VM / Server Switcher Bar */}
+      {remoteTargets.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium text-muted-foreground">Target Server / VM:</span>
+            {remoteTargets.map((target) => {
+              const active = target.id === activeEnvId;
+              return (
+                <button
+                  key={target.id}
+                  type="button"
+                  onClick={() => setActiveEnvId(target.id)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors',
+                    active
+                      ? 'border-primary bg-primary text-primary-foreground font-medium'
+                      : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-accent/50',
+                  )}
+                >
+                  <Server className="h-3 w-3" />
+                  {target.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Systemd Services List */}
       <Card className="lg:col-span-5 flex flex-col overflow-hidden">
         <CardHeader className="border-b border-border pb-3">
@@ -260,22 +367,33 @@ export function ServicesPage() {
               className="pl-8 h-8 text-xs"
             />
           </div>
-          <div className="flex gap-1.5">
-            {(['all', 'active', 'failed'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setStateFilter(f)}
-                className={cn(
-                  'rounded px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
-                  stateFilter === f
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {f}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-1.5">
+              {(['all', 'active', 'failed'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setStateFilter(f)}
+                  className={cn(
+                    'rounded px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
+                    stateFilter === f
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={hideSystem}
+                onChange={(e) => setHideSystem(e.target.checked)}
+                className="rounded border-border"
+              />
+              Hide system services
+            </label>
           </div>
         </div>
 
@@ -448,6 +566,7 @@ export function ServicesPage() {
           </>
         )}
       </Card>
+      </div>
     </div>
   );
 }
