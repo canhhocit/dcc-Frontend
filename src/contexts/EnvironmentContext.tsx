@@ -16,6 +16,7 @@ export const DEFAULT_LOCAL_ENVIRONMENT: EnvironmentDto = {
   keyPath: null,
   hostFingerprint: null,
   dockerEnabled: true,
+  jumpEnvId: null,
   hasSecret: false,
   hasPassphrase: false,
   isDefault: true,

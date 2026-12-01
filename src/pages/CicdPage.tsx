@@ -1,0 +1,798 @@
+import * as React from 'react';
+import {
+  Activity,
+  CheckCircle2,
+  GitBranch,
+  Globe,
+  Loader2,
+  Play,
+  PlugZap,
+  Plus,
+  RefreshCw,
+  Terminal,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { apiClient } from '@/lib/api-client';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
+import { useToast } from '@/contexts/ToastContext';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Drawer, DrawerContent } from '@/components/ui/drawer';
+import { EmptyState } from '@/components/common/EmptyState';
+import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
+import type {
+  DeployMonitorDto,
+  DeployMonitorStatusDto,
+  JenkinsConnectionDto,
+  JenkinsJobDto,
+  JenkinsTestResultDto,
+} from '@/types/api';
+
+function statusBadgeVariant(status: string): 'success' | 'warning' | 'destructive' | 'info' | 'muted' {
+  switch (status.toUpperCase()) {
+    case 'HEALTHY':
+    case 'SUCCESS':
+    case 'ACTIVE':
+      return 'success';
+    case 'BUILDING':
+    case 'IN_PROGRESS':
+      return 'info';
+    case 'DEGRADED':
+    case 'UNSTABLE':
+      return 'warning';
+    case 'FAILED':
+    case 'FAILURE':
+    case 'ABORTED':
+      return 'destructive';
+    default:
+      return 'muted';
+  }
+}
+
+export function CicdPage() {
+  const { environments } = useEnvironment();
+  const { pushToast } = useToast();
+
+  const remoteEnvs = React.useMemo(
+    () => environments.filter((e) => e.type === 'SSH_LINUX'),
+    [environments],
+  );
+
+  const [connections, setConnections] = React.useState<JenkinsConnectionDto[]>([]);
+  const [selectedConnId, setSelectedConnId] = React.useState<string>('');
+  const [jobs, setJobs] = React.useState<JenkinsJobDto[]>([]);
+  const [jobsLoading, setJobsLoading] = React.useState(false);
+
+  const [monitors, setMonitors] = React.useState<DeployMonitorDto[]>([]);
+  const [monitorStatuses, setMonitorStatuses] = React.useState<Record<string, DeployMonitorStatusDto>>({});
+  const [verifyingId, setVerifyingId] = React.useState<string | null>(null);
+
+  // Jenkins connection modal
+  const [jenkinsModalOpen, setJenkinsModalOpen] = React.useState(false);
+  const [jName, setJName] = React.useState('');
+  const [jUrl, setJUrl] = React.useState('');
+  const [jUser, setJUser] = React.useState('');
+  const [jToken, setJToken] = React.useState('');
+  const [jInsecure, setJInsecure] = React.useState(false);
+  const [jTesting, setJTesting] = React.useState(false);
+  const [jTestResult, setJTestResult] = React.useState<JenkinsTestResultDto | null>(null);
+  const [jSaving, setJSaving] = React.useState(false);
+
+  // Deploy monitor modal
+  const [monitorModalOpen, setMonitorModalOpen] = React.useState(false);
+  const [mName, setMName] = React.useState('');
+  const [mConnId, setMConnId] = React.useState('');
+  const [mJobName, setMJobName] = React.useState('');
+  const [mEnvId, setMEnvId] = React.useState('');
+  const [mServiceName, setMServiceName] = React.useState('');
+  const [mHealthUrl, setMHealthUrl] = React.useState('');
+  const [mSaving, setMSaving] = React.useState(false);
+
+  // Confirmations
+  const [triggerTarget, setTriggerTarget] = React.useState<{ connId: string; jobName: string } | null>(null);
+  const [triggering, setTriggering] = React.useState(false);
+  const [deleteConnTarget, setDeleteConnTarget] = React.useState<JenkinsConnectionDto | null>(null);
+  const [deleteMonitorTarget, setDeleteMonitorTarget] = React.useState<DeployMonitorDto | null>(null);
+
+  // Console Drawer
+  const [consoleTarget, setConsoleTarget] = React.useState<{
+    connId: string;
+    jobName: string;
+    buildNumber: number;
+  } | null>(null);
+  const [consoleText, setConsoleText] = React.useState('');
+  const [consoleBuilding, setConsoleBuilding] = React.useState(false);
+  const [consoleResult, setConsoleResult] = React.useState<string | null>(null);
+  const consoleOffsetRef = React.useRef(0);
+
+  const loadAll = React.useCallback(async () => {
+    try {
+      const [conns, mons] = await Promise.all([
+        apiClient.getJenkinsConnections(),
+        apiClient.getDeployMonitors(),
+      ]);
+      setConnections(conns);
+      setMonitors(mons);
+      if (conns.length > 0 && !conns.some((c) => c.id === selectedConnId)) {
+        setSelectedConnId(conns[0].id);
+      }
+    } catch (err) {
+      pushToast({
+        title: 'Failed to load CI/CD configuration',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    }
+  }, [pushToast, selectedConnId]);
+
+  React.useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const loadJobs = React.useCallback(async (connId: string) => {
+    if (!connId) {
+      setJobs([]);
+      return;
+    }
+    setJobsLoading(true);
+    try {
+      const data = await apiClient.getJenkinsJobs(connId);
+      setJobs(data);
+    } catch (err) {
+      pushToast({
+        title: 'Failed to fetch Jenkins jobs',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setJobsLoading(false);
+    }
+  }, [pushToast]);
+
+  React.useEffect(() => {
+    if (selectedConnId) {
+      void loadJobs(selectedConnId);
+    }
+  }, [selectedConnId, loadJobs]);
+
+  const verifyMonitor = async (monitor: DeployMonitorDto) => {
+    setVerifyingId(monitor.id);
+    try {
+      const status = await apiClient.getDeployMonitorStatus(monitor.id);
+      setMonitorStatuses((prev) => ({ ...prev, [monitor.id]: status }));
+    } catch (err) {
+      pushToast({
+        title: `Verify failed for ${monitor.name}`,
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
+  const handleTestJenkins = async () => {
+    setJTesting(true);
+    setJTestResult(null);
+    try {
+      const res = await apiClient.testJenkinsConnection({
+        baseUrl: jUrl.trim(),
+        username: jUser.trim(),
+        apiToken: jToken,
+        insecureTls: jInsecure,
+      });
+      setJTestResult(res);
+    } catch (err) {
+      setJTestResult({
+        reachable: false,
+        version: null,
+        latencyMs: 0,
+        message: err instanceof Error ? err.message : 'Connection test failed',
+      });
+    } finally {
+      setJTesting(false);
+    }
+  };
+
+  const handleCreateJenkins = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setJSaving(true);
+    try {
+      const created = await apiClient.createJenkinsConnection({
+        name: jName.trim(),
+        baseUrl: jUrl.trim(),
+        username: jUser.trim(),
+        apiToken: jToken,
+        insecureTls: jInsecure,
+      });
+      pushToast({ title: `Added Jenkins "${created.name}"`, variant: 'success' });
+      setJenkinsModalOpen(false);
+      setJName('');
+      setJUrl('');
+      setJUser('');
+      setJToken('');
+      setJTestResult(null);
+      setSelectedConnId(created.id);
+      await loadAll();
+    } catch (err) {
+      pushToast({
+        title: 'Failed to save Jenkins connection',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setJSaving(false);
+    }
+  };
+
+  const handleCreateMonitor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMSaving(true);
+    try {
+      const created = await apiClient.createDeployMonitor({
+        name: mName.trim(),
+        jenkinsConnectionId: mConnId || selectedConnId,
+        jobName: mJobName.trim(),
+        ...(mEnvId ? { environmentId: mEnvId } : {}),
+        ...(mServiceName.trim() ? { serviceName: mServiceName.trim() } : {}),
+        ...(mHealthUrl.trim() ? { healthUrl: mHealthUrl.trim() } : {}),
+      });
+      pushToast({ title: `Created deploy monitor "${created.name}"`, variant: 'success' });
+      setMonitorModalOpen(false);
+      setMName('');
+      setMJobName('');
+      setMServiceName('');
+      setMHealthUrl('');
+      await loadAll();
+      await verifyMonitor(created);
+    } catch (err) {
+      pushToast({
+        title: 'Failed to create deploy monitor',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setMSaving(false);
+    }
+  };
+
+  const handleTriggerConfirm = async () => {
+    if (!triggerTarget) return;
+    setTriggering(true);
+    try {
+      const res = await apiClient.triggerJenkinsBuild(triggerTarget.connId, triggerTarget.jobName);
+      pushToast({ title: res.message, variant: 'success' });
+      setTriggerTarget(null);
+      void loadJobs(triggerTarget.connId);
+    } catch (err) {
+      pushToast({
+        title: 'Failed to trigger build',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setTriggering(false);
+    }
+  };
+
+  // Console polling loop while drawer is open and building
+  React.useEffect(() => {
+    if (!consoleTarget) return;
+    let cancelled = false;
+    consoleOffsetRef.current = 0;
+    setConsoleText('');
+    setConsoleBuilding(true);
+    setConsoleResult(null);
+
+    const poll = async () => {
+      try {
+        const chunk = await apiClient.getJenkinsBuildConsole(
+          consoleTarget.connId,
+          consoleTarget.jobName,
+          consoleTarget.buildNumber,
+          consoleOffsetRef.current,
+        );
+        if (cancelled) return;
+        if (chunk.text) {
+          setConsoleText((prev) => prev + chunk.text);
+        }
+        consoleOffsetRef.current = chunk.nextStart;
+        setConsoleBuilding(chunk.building || chunk.moreData);
+        setConsoleResult(chunk.result);
+        if ((chunk.building || chunk.moreData) && !cancelled) {
+          setTimeout(() => void poll(), 2000);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setConsoleBuilding(false);
+          pushToast({
+            title: 'Console fetch error',
+            description: err instanceof Error ? err.message : 'Unknown error',
+            variant: 'error',
+          });
+        }
+      }
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+    };
+  }, [consoleTarget, pushToast]);
+
+  return (
+    <div className="space-y-6">
+      {/* Top Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Connect Jenkins servers, trigger builds, inspect live console output, and verify remote VM systemd + HTTP health after deploy.
+        </p>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setJenkinsModalOpen(true)}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Jenkins
+          </Button>
+          <Button
+            size="sm"
+            disabled={connections.length === 0}
+            onClick={() => {
+              setMConnId(selectedConnId || connections[0]?.id || '');
+              setMonitorModalOpen(true);
+            }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Deploy Monitor
+          </Button>
+        </div>
+      </div>
+
+      {/* Deploy Monitors */}
+      <div className="space-y-3">
+        <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          <Activity className="h-3.5 w-3.5" />
+          Deploy & Health Monitors ({monitors.length})
+        </h2>
+
+        {monitors.length === 0 ? (
+          <EmptyState
+            icon={<GitBranch className="h-4 w-4" />}
+            title="No deploy monitors configured"
+            description="Link a Jenkins job (e.g. manage-wifi-be) to a remote VM systemd service (e.g. wifi-backend.service) and health URL to verify every deploy in one click."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {monitors.map((m) => {
+              const st = monitorStatuses[m.id];
+              const isVerifying = verifyingId === m.id;
+              return (
+                <Card key={m.id}>
+                  <CardHeader className="pb-2">
+                    <div className="min-w-0">
+                      <CardTitle className="flex items-center gap-2 text-sm">
+                        <span className="truncate">{m.name}</span>
+                        {st && (
+                          <Badge variant={statusBadgeVariant(st.overallStatus)}>
+                            {st.overallStatus}
+                          </Badge>
+                        )}
+                      </CardTitle>
+                      <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                        Job: {m.jobName}
+                        {m.serviceName ? ` · Service: ${m.serviceName}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isVerifying}
+                        onClick={() => void verifyMonitor(m)}
+                      >
+                        <RefreshCw className={cn('h-3.5 w-3.5', isVerifying && 'animate-spin')} />
+                        Verify
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setTriggerTarget({ connId: m.jenkinsConnectionId, jobName: m.jobName })
+                        }
+                      >
+                        <Play className="h-3.5 w-3.5" />
+                        Build
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-destructive"
+                        onClick={() => setDeleteMonitorTarget(m)}
+                        aria-label={`Delete monitor ${m.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-xs">
+                    {!st ? (
+                      <p className="text-muted-foreground">Click Verify to check Jenkins build, VM service, and health endpoint.</p>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                          <span>
+                            Build:{' '}
+                            <strong>
+                              {st.lastBuildNumber ? `#${st.lastBuildNumber}` : 'N/A'}{' '}
+                              {st.lastBuildBuilding ? '(BUILDING)' : st.lastBuildResult ?? ''}
+                            </strong>
+                          </span>
+                          {st.serviceChecked && (
+                            <span>
+                              VM Service:{' '}
+                              <strong
+                                className={
+                                  st.serviceActiveState === 'active'
+                                    ? 'text-emerald-500'
+                                    : 'text-destructive'
+                                }
+                              >
+                                {st.serviceActiveState}/{st.serviceSubState ?? '?'}
+                              </strong>
+                            </span>
+                          )}
+                          {st.healthChecked && (
+                            <span className="inline-flex items-center gap-1">
+                              <Globe className="h-3 w-3" />
+                              HTTP{' '}
+                              <strong
+                                className={st.healthHealthy ? 'text-emerald-500' : 'text-destructive'}
+                              >
+                                {st.healthStatusCode ?? 'ERR'} ({st.healthLatencyMs}ms)
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                        {st.lastBuildNumber && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[11px]"
+                            onClick={() =>
+                              setConsoleTarget({
+                                connId: m.jenkinsConnectionId,
+                                jobName: m.jobName,
+                                buildNumber: st.lastBuildNumber!,
+                              })
+                            }
+                          >
+                            <Terminal className="h-3 w-3" />
+                            View Build #{st.lastBuildNumber} Console
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Jenkins Connections & Jobs */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <GitBranch className="h-3.5 w-3.5" />
+            Jenkins Servers & Jobs ({connections.length})
+          </h2>
+          {connections.length > 0 && (
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedConnId}
+                onChange={(e) => setSelectedConnId(e.target.value)}
+                className="h-8 rounded-md border border-border bg-background px-2.5 text-xs"
+              >
+                {connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.baseUrl})
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={jobsLoading || !selectedConnId}
+                onClick={() => void loadJobs(selectedConnId)}
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', jobsLoading && 'animate-spin')} />
+                Refresh Jobs
+              </Button>
+              {selectedConnId && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-destructive"
+                  onClick={() => {
+                    const target = connections.find((c) => c.id === selectedConnId);
+                    if (target) setDeleteConnTarget(target);
+                  }}
+                  title="Delete selected Jenkins connection"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {connections.length === 0 ? (
+          <EmptyState
+            icon={<GitBranch className="h-4 w-4" />}
+            title="No Jenkins servers connected"
+            description="Add your Jenkins URL and API token to browse jobs, trigger builds, and stream build console logs."
+            action={
+              <Button size="sm" onClick={() => setJenkinsModalOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Add Jenkins
+              </Button>
+            }
+          />
+        ) : (
+          <Card className="overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-surface-elevated/60 text-[11px] font-medium text-muted-foreground">
+                    <th className="px-4 py-2.5">Job Name</th>
+                    <th className="px-4 py-2.5">Last Build</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {jobs.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                        {jobsLoading ? 'Loading Jenkins jobs...' : 'No jobs returned.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    jobs.map((job) => {
+                      const statusLabel = job.lastBuildBuilding
+                        ? 'BUILDING'
+                        : job.lastBuildResult ?? (job.inQueue ? 'QUEUED' : 'IDLE');
+                      return (
+                        <tr key={job.name} className="hover:bg-accent/30">
+                          <td className="px-4 py-2.5 font-mono font-medium">{job.name}</td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
+                            {job.lastBuildNumber ? `#${job.lastBuildNumber}` : '—'}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge variant={statusBadgeVariant(statusLabel)}>{statusLabel}</Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {job.lastBuildNumber && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() =>
+                                    setConsoleTarget({
+                                      connId: selectedConnId,
+                                      jobName: job.name,
+                                      buildNumber: job.lastBuildNumber!,
+                                    })
+                                  }
+                                >
+                                  <Terminal className="h-3.5 w-3.5" />
+                                  Console
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                disabled={!job.buildable}
+                                onClick={() =>
+                                  setTriggerTarget({ connId: selectedConnId, jobName: job.name })
+                                }
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                                Build Now
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {/* Add Jenkins Modal */}
+      <Dialog open={jenkinsModalOpen} onOpenChange={setJenkinsModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Jenkins Server</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateJenkins} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Connection Name</label>
+              <Input value={jName} onChange={(e) => setJName(e.target.value)} placeholder="Jenkins .46" required />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Jenkins Base URL</label>
+              <Input value={jUrl} onChange={(e) => setJUrl(e.target.value)} placeholder="http://192.168.1.46:8080" required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Username</label>
+                <Input value={jUser} onChange={(e) => setJUser(e.target.value)} placeholder="admin" required />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">API Token / Password</label>
+                <Input type="password" value={jToken} onChange={(e) => setJToken(e.target.value)} required />
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+              <span className="text-xs">Allow self-signed HTTPS certificate</span>
+              <Switch checked={jInsecure} onCheckedChange={setJInsecure} />
+            </div>
+            {jTestResult && (
+              <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-xs">
+                {jTestResult.reachable ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                ) : (
+                  <XCircle className="h-4 w-4 text-destructive" />
+                )}
+                <span>{jTestResult.message}</span>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" size="sm" disabled={jTesting} onClick={() => void handleTestJenkins()}>
+                {jTesting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlugZap className="h-3.5 w-3.5" />}
+                Test Connection
+              </Button>
+              <Button type="submit" size="sm" disabled={jSaving}>
+                Save Jenkins
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Deploy Monitor Modal */}
+      <Dialog open={monitorModalOpen} onOpenChange={setMonitorModalOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Deploy & Health Monitor</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateMonitor} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Monitor Name</label>
+              <Input value={mName} onChange={(e) => setMName(e.target.value)} placeholder="DCDR Backend (.246)" required />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Jenkins Server</label>
+                <select
+                  value={mConnId}
+                  onChange={(e) => setMConnId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs"
+                >
+                  {connections.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Jenkins Job Name</label>
+                <Input value={mJobName} onChange={(e) => setMJobName(e.target.value)} placeholder="manage-wifi-be" required />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Target SSH VM (optional)</label>
+                <select
+                  value={mEnvId}
+                  onChange={(e) => setMEnvId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs"
+                >
+                  <option value="">None</option>
+                  {remoteEnvs.map((env) => (
+                    <option key={env.id} value={env.id}>{env.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Systemd Service (optional)</label>
+                <Input value={mServiceName} onChange={(e) => setMServiceName(e.target.value)} placeholder="wifi-backend.service" />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Health Check URL (optional)</label>
+              <Input value={mHealthUrl} onChange={(e) => setMHealthUrl(e.target.value)} placeholder="https://wifi-haiphong-uat.duckdns.org/api/portal/init" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="submit" size="sm" disabled={mSaving}>
+                Save Monitor
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Trigger Build Confirm */}
+      <ConfirmDialog
+        open={triggerTarget !== null}
+        onOpenChange={(open) => { if (!open) setTriggerTarget(null); }}
+        title={`Trigger build for "${triggerTarget?.jobName ?? ''}"?`}
+        description="This will queue a new build on Jenkins and record an audit entry."
+        confirmLabel="Trigger Build"
+        loading={triggering}
+        onConfirm={handleTriggerConfirm}
+      />
+
+      {/* Delete Jenkins Confirm */}
+      <ConfirmDialog
+        open={deleteConnTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteConnTarget(null); }}
+        title={`Remove Jenkins "${deleteConnTarget?.name ?? ''}"?`}
+        description="Removes the saved Jenkins URL and encrypted API token from DCC."
+        confirmLabel="Remove"
+        variant="destructive"
+        onConfirm={async () => {
+          if (!deleteConnTarget) return;
+          await apiClient.deleteJenkinsConnection(deleteConnTarget.id);
+          setDeleteConnTarget(null);
+          await loadAll();
+        }}
+      />
+
+      {/* Delete Monitor Confirm */}
+      <ConfirmDialog
+        open={deleteMonitorTarget !== null}
+        onOpenChange={(open) => { if (!open) setDeleteMonitorTarget(null); }}
+        title={`Delete monitor "${deleteMonitorTarget?.name ?? ''}"?`}
+        description="Removes this deploy monitor from DCC."
+        confirmLabel="Delete"
+        variant="destructive"
+        onConfirm={async () => {
+          if (!deleteMonitorTarget) return;
+          await apiClient.deleteDeployMonitor(deleteMonitorTarget.id);
+          setDeleteMonitorTarget(null);
+          await loadAll();
+        }}
+      />
+
+      {/* Live Console Output Drawer */}
+      <Drawer open={consoleTarget !== null} onOpenChange={(open) => { if (!open) setConsoleTarget(null); }}>
+        <DrawerContent
+          className="max-w-3xl"
+          title={consoleTarget ? `${consoleTarget.jobName} #${consoleTarget.buildNumber} Console` : 'Console'}
+          subtitle={
+            consoleBuilding
+              ? 'Build in progress — polling console output...'
+              : `Build finished${consoleResult ? `: ${consoleResult}` : ''}`
+          }
+        >
+          <pre className="h-[78vh] overflow-auto rounded-md bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-200 whitespace-pre-wrap break-all">
+            {consoleText || 'Waiting for console output...'}
+          </pre>
+        </DrawerContent>
+      </Drawer>
+    </div>
+  );
+}

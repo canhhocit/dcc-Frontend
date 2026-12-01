@@ -20,6 +20,10 @@ Web console for the **DevOps Control Center (DCC)** — a lightweight, local-fir
   - Add, test, edit, and delete remote Ubuntu/Linux SSH servers (`Public IP/Host`, custom `Port`, `Username`, and `Password`, `SSH Key Path`, or `Private Key` + optional passphrase).
   - **Test Connection** probes OS, kernel, Docker availability, latency, and pins the server's SHA-256 SSH host key fingerprint (TOFU).
   - **Environment Switcher** in the TopBar switches all Overview, Containers, Images, and Logs views between `Local Machine` and any saved SSH server.
+- **VM Services & Journalctl (`/services`)**
+  - Lists `systemd` units on the selected remote Linux server/VM (including VMs behind an SSH Jump Host), displays PID/Memory/Active state, and streams live `journalctl -f` logs over SSE.
+- **CI/CD & Deploy Monitors (`/cicd`)**
+  - Connects to Jenkins servers (with encrypted API tokens), lists jobs, triggers builds with confirmation, polls live build console output, and verifies **Jenkins Build + VM `systemd` Service + HTTP Health URL** in one view.
 - **Containers (`/containers`)**
   - Search by name, image, or short ID; filter by state (`All`, `Running`, `Stopped`) with live counts.
   - Live CPU and memory statistics for running containers.

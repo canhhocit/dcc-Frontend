@@ -19,6 +19,7 @@ const LOCAL_ENV: EnvironmentDto = {
   keyPath: null,
   hostFingerprint: null,
   dockerEnabled: true,
+  jumpEnvId: null,
   hasSecret: false,
   hasPassphrase: false,
   isDefault: true,
@@ -37,6 +38,7 @@ const REMOTE_ENV: EnvironmentDto = {
   keyPath: null,
   hostFingerprint: 'SHA256:abcdef123456',
   dockerEnabled: true,
+  jumpEnvId: null,
   hasSecret: true,
   hasPassphrase: false,
   isDefault: false,
@@ -99,7 +101,7 @@ describe('ServersPage', () => {
     await user.type(within(dialog).getByLabelText(/^Username/i), 'ubuntu');
 
     await user.click(within(dialog).getByRole('button', { name: 'Password' }));
-    await user.type(within(dialog).getByLabelText(/^Password/i), 'super-secret');
+    await user.type(within(dialog).getByLabelText(/^SSH Password/i), 'super-secret');
 
     await user.click(within(dialog).getByRole('button', { name: /Test Connection/i }));
     await waitFor(() => {
@@ -107,13 +109,13 @@ describe('ServersPage', () => {
     });
     expect(await within(dialog).findByText(/Ubuntu 24.04.1 LTS/i)).toBeInTheDocument();
 
-    await user.click(within(dialog).getByRole('button', { name: /Save Server/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Add Server/i }));
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledTimes(1);
     });
 
     expect(await screen.findByText('Ubuntu VPS')).toBeInTheDocument();
-    expect(screen.getByText('ubuntu@203.0.113.10:22')).toBeInTheDocument();
+    expect(screen.getAllByText('ubuntu@203.0.113.10:22').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /Delete Ubuntu VPS/i }));
     const confirmDialog = await screen.findByRole('dialog');

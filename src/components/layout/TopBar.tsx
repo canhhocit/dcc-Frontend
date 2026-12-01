@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils';
 const PAGE_TITLES: Record<string, string> = {
   '/': 'System Overview',
   '/servers': 'Servers',
+  '/services': 'VM Services & Journalctl',
+  '/cicd': 'CI/CD & Deploy Monitors',
   '/containers': 'Containers',
   '/images': 'Images',
   '/logs': 'Log Viewer',

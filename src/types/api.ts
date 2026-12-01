@@ -237,6 +237,7 @@ export interface EnvironmentDto {
   keyPath: string | null;
   hostFingerprint: string | null;
   dockerEnabled: boolean;
+  jumpEnvId: string | null;
   hasSecret: boolean;
   hasPassphrase: boolean;
   isDefault: boolean;
@@ -255,6 +256,7 @@ export interface EnvironmentUpsertRequest {
   passphrase?: string;
   hostFingerprint?: string;
   dockerEnabled: boolean;
+  jumpEnvId?: string;
 }
 
 export interface EnvironmentTestRequest {
@@ -267,6 +269,7 @@ export interface EnvironmentTestRequest {
   secret?: string;
   passphrase?: string;
   hostFingerprint?: string;
+  jumpEnvId?: string;
 }
 
 export interface EnvironmentTestResultDto {
@@ -284,5 +287,146 @@ export interface EnvironmentTestResultDto {
 export interface EnvironmentDeleteResult {
   id: string;
   deleted: boolean;
+  message: string;
+}
+
+// 9. VM Systemd Services & Journalctl Logs
+export interface VmServiceDto {
+  unit: string;
+  loadState: string;
+  activeState: string;
+  subState: string;
+  description: string;
+}
+
+export interface VmServiceDetailDto {
+  unit: string;
+  activeState: string;
+  subState: string;
+  mainPid: number;
+  memoryCurrentBytes: number | null;
+  activeEnterTimestamp: string | null;
+  fragmentPath: string | null;
+  statusOutput: string;
+}
+
+export interface VmLogsResponse {
+  envId: string;
+  unit: string;
+  tail: number;
+  truncated: boolean;
+  lines: LogLine[];
+}
+
+// 10. Jenkins CI/CD & Deploy Monitors
+export interface JenkinsConnectionDto {
+  id: string;
+  name: string;
+  baseUrl: string;
+  username: string;
+  insecureTls: boolean;
+  hasToken: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JenkinsUpsertRequest {
+  name: string;
+  baseUrl: string;
+  username: string;
+  apiToken?: string;
+  insecureTls?: boolean;
+}
+
+export interface JenkinsTestRequest {
+  connectionId?: string;
+  baseUrl?: string;
+  username?: string;
+  apiToken?: string;
+  insecureTls?: boolean;
+}
+
+export interface JenkinsTestResultDto {
+  reachable: boolean;
+  version: string | null;
+  latencyMs: number;
+  message: string;
+}
+
+export interface JenkinsJobDto {
+  name: string;
+  url: string;
+  color: string;
+  buildable: boolean;
+  inQueue: boolean;
+  lastBuildNumber: number | null;
+  lastBuildResult: string | null;
+  lastBuildBuilding: boolean;
+  lastBuildTimestamp: number | null;
+  lastBuildDurationMs: number | null;
+  lastBuildUrl: string | null;
+}
+
+export interface JenkinsConsoleDto {
+  jobName: string;
+  buildNumber: number;
+  text: string;
+  nextStart: number;
+  moreData: boolean;
+  building: boolean;
+  result: string | null;
+}
+
+export interface JenkinsBuildTriggerResultDto {
+  connectionId: string;
+  jobName: string;
+  triggered: boolean;
+  queueLocation: string | null;
+  message: string;
+}
+
+export interface DeployMonitorDto {
+  id: string;
+  name: string;
+  jenkinsConnectionId: string;
+  jobName: string;
+  environmentId: string | null;
+  serviceName: string | null;
+  healthUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeployMonitorUpsertRequest {
+  name: string;
+  jenkinsConnectionId: string;
+  jobName: string;
+  environmentId?: string;
+  serviceName?: string;
+  healthUrl?: string;
+}
+
+export interface DeployMonitorStatusDto {
+  monitorId: string;
+  name: string;
+  jobName: string;
+  jenkinsConnected: boolean;
+  lastBuildNumber: number | null;
+  lastBuildResult: string | null;
+  lastBuildBuilding: boolean;
+  lastBuildTimestamp: number | null;
+  lastBuildDurationMs: number | null;
+  serviceChecked: boolean;
+  serviceUnit: string | null;
+  serviceActiveState: string | null;
+  serviceSubState: string | null;
+  serviceActiveSince: string | null;
+  healthChecked: boolean;
+  healthStatusCode: number | null;
+  healthHealthy: boolean;
+  healthLatencyMs: number | null;
+  healthBodySnippet: string | null;
+  overallStatus: 'HEALTHY' | 'BUILDING' | 'DEGRADED' | 'FAILED' | 'UNKNOWN';
+  checkedAt: string;
   message: string;
 }

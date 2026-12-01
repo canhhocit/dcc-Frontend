@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useToast } from '@/contexts/ToastContext';
 import {
   Dialog,
@@ -53,7 +54,19 @@ export function ServerFormModal({
   onSaved,
 }: ServerFormModalProps) {
   const { pushToast } = useToast();
+  const { environments } = useEnvironment();
   const isEditing = editingServer !== null;
+
+  const jumpHostCandidates = React.useMemo(
+    () =>
+      environments.filter(
+        (e) =>
+          e.type === 'SSH_LINUX' &&
+          !e.jumpEnvId &&
+          (!editingServer || e.id !== editingServer.id),
+      ),
+    [environments, editingServer],
+  );
 
   const [name, setName] = React.useState('');
   const [host, setHost] = React.useState('');
@@ -65,6 +78,7 @@ export function ServerFormModal({
   const [passphrase, setPassphrase] = React.useState('');
   const [hostFingerprint, setHostFingerprint] = React.useState('');
   const [dockerEnabled, setDockerEnabled] = React.useState(true);
+  const [jumpEnvId, setJumpEnvId] = React.useState('');
 
   const [validationError, setValidationError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -94,6 +108,7 @@ export function ServerFormModal({
       setPassphrase('');
       setHostFingerprint(editingServer.hostFingerprint ?? '');
       setDockerEnabled(editingServer.dockerEnabled);
+      setJumpEnvId(editingServer.jumpEnvId ?? '');
     } else {
       setName('');
       setHost('');
@@ -105,6 +120,7 @@ export function ServerFormModal({
       setPassphrase('');
       setHostFingerprint('');
       setDockerEnabled(true);
+      setJumpEnvId('');
     }
   }, [editingServer, open]);
 
@@ -178,6 +194,7 @@ export function ServerFormModal({
         : {}),
       ...(authType !== 'PASSWORD' && passphrase.trim() ? { passphrase: passphrase.trim() } : {}),
       ...(hostFingerprint.trim() ? { hostFingerprint: hostFingerprint.trim() } : {}),
+      ...(jumpEnvId ? { jumpEnvId } : {}),
     };
 
     try {
@@ -228,6 +245,7 @@ export function ServerFormModal({
         : {}),
       ...(authType !== 'PASSWORD' && passphrase.trim() ? { passphrase: passphrase.trim() } : {}),
       ...(hostFingerprint.trim() ? { hostFingerprint: hostFingerprint.trim() } : {}),
+      ...(jumpEnvId ? { jumpEnvId } : {}),
     };
 
     try {
@@ -483,8 +501,29 @@ export function ServerFormModal({
             </div>
           )}
 
-          {/* Pinned Host Fingerprint & Docker Enabled */}
+          {/* Pinned Host Fingerprint & Jump Host & Docker Enabled */}
           <div className="space-y-3 border-t border-border pt-3">
+            {jumpHostCandidates.length > 0 && (
+              <div>
+                <label htmlFor="ssh-jump-host" className="mb-1.5 block text-xs font-medium">
+                  SSH Jump Host <span className="font-normal text-muted-foreground">(optional — for internal VMs like dc-app-01)</span>
+                </label>
+                <select
+                  id="ssh-jump-host"
+                  value={jumpEnvId}
+                  onChange={(e) => setJumpEnvId(e.target.value)}
+                  disabled={busy}
+                  className="h-9 w-full rounded-md border border-border bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="">Direct connection (no jump host)</option>
+                  {jumpHostCandidates.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name} ({candidate.username}@{candidate.host}:{candidate.port ?? 22})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <label

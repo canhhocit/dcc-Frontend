@@ -3,6 +3,8 @@ import {
   Activity,
   ClipboardList,
   Container,
+  Cpu,
+  GitBranch,
   Layers,
   ScrollText,
   Server,
@@ -15,6 +17,8 @@ import { cn } from '@/lib/utils';
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: Activity, end: true },
   { to: '/servers', label: 'Servers', icon: Server, end: false },
+  { to: '/services', label: 'VM Services', icon: Cpu, end: false },
+  { to: '/cicd', label: 'CI/CD & Deploy', icon: GitBranch, end: false },
   { to: '/containers', label: 'Containers', icon: Container, end: false },
   { to: '/images', label: 'Images', icon: Layers, end: false },
   { to: '/logs', label: 'Logs', icon: ScrollText, end: false },

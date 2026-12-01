@@ -7,6 +7,9 @@ import type {
   ContainerLogsResponse,
   ContainerStats,
   ContainerSummary,
+  DeployMonitorDto,
+  DeployMonitorStatusDto,
+  DeployMonitorUpsertRequest,
   DockerImage,
   DockerStatus,
   EnvironmentDeleteResult,
@@ -17,9 +20,19 @@ import type {
   ImagePullResult,
   ImageRemoveResult,
   IntegrationStatus,
+  JenkinsBuildTriggerResultDto,
+  JenkinsConnectionDto,
+  JenkinsConsoleDto,
+  JenkinsJobDto,
+  JenkinsTestRequest,
+  JenkinsTestResultDto,
+  JenkinsUpsertRequest,
   SystemHealth,
   SystemMetricsSnapshot,
   SystemOverview,
+  VmLogsResponse,
+  VmServiceDetailDto,
+  VmServiceDto,
 } from '@/types/api';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
@@ -244,4 +257,69 @@ export const apiClient = {
 
   // Integrations
   getIntegrations: () => request<IntegrationStatus[]>('/api/v1/integrations'),
+
+  // VM Systemd & Journalctl
+  getVmServices: (envId: string) =>
+    request<VmServiceDto[]>('/api/v1/vm/services', { query: { envId } }),
+  getVmServiceDetail: (unit: string, envId: string) =>
+    request<VmServiceDetailDto>(`/api/v1/vm/services/${encodeURIComponent(unit)}`, {
+      query: { envId },
+    }),
+  getVmServiceLogs: (unit: string, tail = 200, envId: string) =>
+    request<VmLogsResponse>('/api/v1/vm/logs', { query: { unit, tail, envId } }),
+  getVmServiceLogStreamUrl: (unit: string, tail = 100, envId: string) =>
+    buildApiUrl('/api/v1/vm/logs/stream', { unit, tail, envId }),
+
+  // CI/CD (Jenkins & Deploy Monitors)
+  getJenkinsConnections: () => request<JenkinsConnectionDto[]>('/api/v1/cicd/jenkins'),
+  testJenkinsConnection: (payload: JenkinsTestRequest) =>
+    request<JenkinsTestResultDto>('/api/v1/cicd/jenkins/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createJenkinsConnection: (payload: JenkinsUpsertRequest) =>
+    request<JenkinsConnectionDto>('/api/v1/cicd/jenkins', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateJenkinsConnection: (id: string, payload: JenkinsUpsertRequest) =>
+    request<JenkinsConnectionDto>(`/api/v1/cicd/jenkins/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteJenkinsConnection: (id: string) =>
+    request<{ id: string; deleted: boolean; message: string }>(
+      `/api/v1/cicd/jenkins/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  getJenkinsJobs: (connectionId: string) =>
+    request<JenkinsJobDto[]>(`/api/v1/cicd/jenkins/${encodeURIComponent(connectionId)}/jobs`),
+  getJenkinsBuildConsole: (
+    connectionId: string,
+    jobName: string,
+    buildNumber: number,
+    start = 0,
+  ) =>
+    request<JenkinsConsoleDto>(
+      `/api/v1/cicd/jenkins/${encodeURIComponent(connectionId)}/builds/${buildNumber}/console`,
+      { query: { job: jobName, start } },
+    ),
+  triggerJenkinsBuild: (connectionId: string, jobName: string) =>
+    request<JenkinsBuildTriggerResultDto>(
+      `/api/v1/cicd/jenkins/${encodeURIComponent(connectionId)}/build`,
+      { method: 'POST', query: { job: jobName } },
+    ),
+  getDeployMonitors: () => request<DeployMonitorDto[]>('/api/v1/cicd/monitors'),
+  createDeployMonitor: (payload: DeployMonitorUpsertRequest) =>
+    request<DeployMonitorDto>('/api/v1/cicd/monitors', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteDeployMonitor: (id: string) =>
+    request<{ id: string; deleted: boolean; message: string }>(
+      `/api/v1/cicd/monitors/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  getDeployMonitorStatus: (id: string) =>
+    request<DeployMonitorStatusDto>(`/api/v1/cicd/monitors/${encodeURIComponent(id)}/status`),
 };
