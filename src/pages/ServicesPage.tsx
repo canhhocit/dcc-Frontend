@@ -2,6 +2,7 @@ import * as React from 'react';
 import {
   Activity,
   Pause,
+  Pin,
   Play,
   RefreshCw,
   Search,
@@ -24,10 +25,14 @@ import type { LogLine, VmServiceDetailDto, VmServiceDto } from '@/types/api';
 const MAX_LOG_BUFFER = 1500;
 
 export function ServicesPage() {
-  const { activeEnvId, activeEnv } = useEnvironment();
+  const { activeEnvId, activeEnv, refreshEnvironments } = useEnvironment();
   const { pushToast } = useToast();
 
   const isLocal = activeEnv.type === 'LOCAL';
+  const pinnedSet = React.useMemo(
+    () => new Set((activeEnv.pinnedServices ?? []).map((s) => s.toLowerCase())),
+    [activeEnv.pinnedServices],
+  );
 
   const [services, setServices] = React.useState<VmServiceDto[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -165,9 +170,32 @@ export function ServicesPage() {
     }
   }, [logs, autoScroll]);
 
+  const togglePinService = async (unit: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const current = activeEnv.pinnedServices ?? [];
+    const exists = current.some((s) => s.toLowerCase() === unit.toLowerCase());
+    const next = exists
+      ? current.filter((s) => s.toLowerCase() !== unit.toLowerCase())
+      : [...current, unit];
+    try {
+      await apiClient.updatePinnedServices(activeEnvId, next);
+      await refreshEnvironments();
+      pushToast({
+        title: exists ? `Unpinned ${unit}` : `Pinned ${unit} to ${activeEnv.name}`,
+        variant: 'default',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Failed to update pinned services',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    }
+  };
+
   const filteredServices = React.useMemo(() => {
     const q = search.trim().toLowerCase();
-    return services.filter((s) => {
+    const matched = services.filter((s) => {
       if (stateFilter === 'active' && s.activeState !== 'active') return false;
       if (stateFilter === 'failed' && s.activeState !== 'failed') return false;
       if (!q) return true;
@@ -175,7 +203,13 @@ export function ServicesPage() {
         s.unit.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)
       );
     });
-  }, [services, search, stateFilter]);
+    return matched.sort((a, b) => {
+      const aPinned = pinnedSet.has(a.unit.toLowerCase()) ? 0 : 1;
+      const bPinned = pinnedSet.has(b.unit.toLowerCase()) ? 0 : 1;
+      if (aPinned !== bPinned) return aPinned - bPinned;
+      return a.unit.localeCompare(b.unit);
+    });
+  }, [services, search, stateFilter, pinnedSet]);
 
   const filteredLogs = React.useMemo(() => {
     const q = logFilter.trim().toLowerCase();
@@ -251,6 +285,7 @@ export function ServicesPage() {
           ) : (
             filteredServices.map((svc) => {
               const selected = selectedUnit === svc.unit;
+              const isPinned = pinnedSet.has(svc.unit.toLowerCase());
               const badgeVariant =
                 svc.activeState === 'active'
                   ? 'success'
@@ -258,29 +293,53 @@ export function ServicesPage() {
                     ? 'destructive'
                     : 'muted';
               return (
-                <button
+                <div
                   key={svc.unit}
-                  type="button"
                   onClick={() => void selectService(svc.unit)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      void selectService(svc.unit);
+                    }
+                  }}
                   className={cn(
-                    'w-full px-3 py-2.5 text-left transition-colors hover:bg-accent/40',
+                    'w-full px-3 py-2.5 text-left transition-colors hover:bg-accent/40 cursor-pointer',
                     selected && 'bg-accent/70',
+                    isPinned && 'border-l-2 border-l-primary bg-primary/5',
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-xs font-medium text-foreground">
-                      {svc.unit}
-                    </span>
-                    <Badge variant={badgeVariant} className="shrink-0 text-[10px]">
-                      {svc.activeState}/{svc.subState}
-                    </Badge>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {isPinned && <Pin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />}
+                      <span className="truncate font-mono text-xs font-medium text-foreground">
+                        {svc.unit}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Badge variant={badgeVariant} className="text-[10px]">
+                        {svc.activeState}/{svc.subState}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={(e) => void togglePinService(svc.unit, e)}
+                        title={isPinned ? 'Unpin service' : 'Pin service to top for this server'}
+                        className={cn(
+                          'rounded p-1 hover:bg-accent',
+                          isPinned ? 'text-primary' : 'text-muted-foreground',
+                        )}
+                      >
+                        <Pin className="h-3 w-3" />
+                      </button>
+                    </div>
                   </div>
                   {svc.description && (
                     <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                       {svc.description}
                     </p>
                   )}
-                </button>
+                </div>
               );
             })
           )}

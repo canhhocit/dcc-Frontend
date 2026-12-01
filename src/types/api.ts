@@ -238,6 +238,8 @@ export interface EnvironmentDto {
   hostFingerprint: string | null;
   dockerEnabled: boolean;
   jumpEnvId: string | null;
+  pinnedServices: string[];
+  healthCheckUrl: string | null;
   hasSecret: boolean;
   hasPassphrase: boolean;
   isDefault: boolean;
@@ -257,6 +259,8 @@ export interface EnvironmentUpsertRequest {
   hostFingerprint?: string;
   dockerEnabled: boolean;
   jumpEnvId?: string;
+  pinnedServices?: string[];
+  healthCheckUrl?: string;
 }
 
 export interface EnvironmentTestRequest {
@@ -288,6 +292,29 @@ export interface EnvironmentDeleteResult {
   id: string;
   deleted: boolean;
   message: string;
+}
+
+export interface DiscoveredVmDto {
+  name: string;
+  provider: string;
+  state: string;
+  ipAddress: string | null;
+  alreadyAdded: boolean;
+  existingEnvId: string | null;
+}
+
+export interface ImportDiscoveredVmRequest {
+  name: string;
+  host: string;
+  port?: number;
+  username?: string;
+  authType?: SshRemoteAuthType;
+  keyPath?: string;
+  secret?: string;
+  passphrase?: string;
+  inheritCredentials?: boolean;
+  dockerEnabled?: boolean;
+  pinnedServices?: string[];
 }
 
 // 9. VM Systemd Services & Journalctl Logs

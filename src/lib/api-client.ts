@@ -10,6 +10,7 @@ import type {
   DeployMonitorDto,
   DeployMonitorStatusDto,
   DeployMonitorUpsertRequest,
+  DiscoveredVmDto,
   DockerImage,
   DockerStatus,
   EnvironmentDeleteResult,
@@ -19,6 +20,7 @@ import type {
   EnvironmentUpsertRequest,
   ImagePullResult,
   ImageRemoveResult,
+  ImportDiscoveredVmRequest,
   IntegrationStatus,
   JenkinsBuildTriggerResultDto,
   JenkinsConnectionDto,
@@ -167,6 +169,18 @@ export const apiClient = {
   deleteEnvironment: (id: string) =>
     request<EnvironmentDeleteResult>(`/api/v1/environments/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+  updatePinnedServices: (id: string, pinnedServices: string[]) =>
+    request<EnvironmentDto>(`/api/v1/environments/${encodeURIComponent(id)}/pinned-services`, {
+      method: 'PUT',
+      body: JSON.stringify(pinnedServices),
+    }),
+  discoverVms: (hostEnvId: string) =>
+    request<DiscoveredVmDto[]>(`/api/v1/environments/${encodeURIComponent(hostEnvId)}/discover-vms`),
+  importDiscoveredVm: (hostEnvId: string, payload: ImportDiscoveredVmRequest) =>
+    request<EnvironmentDto>(`/api/v1/environments/${encodeURIComponent(hostEnvId)}/import-vm`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   // System

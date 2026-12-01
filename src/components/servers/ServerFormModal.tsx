@@ -79,6 +79,8 @@ export function ServerFormModal({
   const [hostFingerprint, setHostFingerprint] = React.useState('');
   const [dockerEnabled, setDockerEnabled] = React.useState(true);
   const [jumpEnvId, setJumpEnvId] = React.useState('');
+  const [pinnedServicesInput, setPinnedServicesInput] = React.useState('');
+  const [healthCheckUrl, setHealthCheckUrl] = React.useState('');
 
   const [validationError, setValidationError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -109,6 +111,8 @@ export function ServerFormModal({
       setHostFingerprint(editingServer.hostFingerprint ?? '');
       setDockerEnabled(editingServer.dockerEnabled);
       setJumpEnvId(editingServer.jumpEnvId ?? '');
+      setPinnedServicesInput((editingServer.pinnedServices ?? []).join(', '));
+      setHealthCheckUrl(editingServer.healthCheckUrl ?? '');
     } else {
       setName('');
       setHost('');
@@ -121,6 +125,8 @@ export function ServerFormModal({
       setHostFingerprint('');
       setDockerEnabled(true);
       setJumpEnvId('');
+      setPinnedServicesInput('');
+      setHealthCheckUrl('');
     }
   }, [editingServer, open]);
 
@@ -246,6 +252,11 @@ export function ServerFormModal({
       ...(authType !== 'PASSWORD' && passphrase.trim() ? { passphrase: passphrase.trim() } : {}),
       ...(hostFingerprint.trim() ? { hostFingerprint: hostFingerprint.trim() } : {}),
       ...(jumpEnvId ? { jumpEnvId } : {}),
+      pinnedServices: pinnedServicesInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      healthCheckUrl: healthCheckUrl.trim(),
     };
 
     try {
@@ -552,6 +563,35 @@ export function ServerFormModal({
                 className="font-mono text-[11px]"
                 disabled={busy}
               />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ssh-pinned-services" className="mb-1.5 block text-xs font-medium">
+                  Pinned Services <span className="font-normal text-muted-foreground">(comma-separated)</span>
+                </label>
+                <Input
+                  id="ssh-pinned-services"
+                  value={pinnedServicesInput}
+                  onChange={(e) => setPinnedServicesInput(e.target.value)}
+                  placeholder="wifi-backend.service, nginx.service"
+                  className="font-mono text-[11px]"
+                  disabled={busy}
+                />
+              </div>
+              <div>
+                <label htmlFor="ssh-health-url" className="mb-1.5 block text-xs font-medium">
+                  Health Check URL <span className="font-normal text-muted-foreground">(optional)</span>
+                </label>
+                <Input
+                  id="ssh-health-url"
+                  value={healthCheckUrl}
+                  onChange={(e) => setHealthCheckUrl(e.target.value)}
+                  placeholder="https://example.com/actuator/health"
+                  className="font-mono text-[11px]"
+                  disabled={busy}
+                />
+              </div>
             </div>
 
             <div className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2">
