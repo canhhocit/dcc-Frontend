@@ -1,12 +1,14 @@
 import { useLocation } from 'react-router-dom';
-import { Moon, RefreshCw, Server, Sun } from 'lucide-react';
+import { Moon, RefreshCw, Sun } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { EnvironmentSwitcher } from '@/components/layout/EnvironmentSwitcher';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'System Overview',
+  '/servers': 'Servers',
   '/containers': 'Containers',
   '/images': 'Images',
   '/logs': 'Log Viewer',
@@ -32,13 +34,13 @@ export function TopBar() {
     <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-5">
       <div className="flex min-w-0 items-center gap-3">
         <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">{title}</h1>
+        <EnvironmentSwitcher />
         {hostname && (
           <span
-            title="Host machine"
-            className="hidden items-center gap-1.5 rounded border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-flex"
+            title="Resolved hostname of active environment"
+            className="hidden truncate max-w-[160px] font-mono text-[11px] text-muted-foreground lg:inline"
           >
-            <Server className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span className="truncate max-w-[180px]">{hostname}</span>
+            {hostname}
           </span>
         )}
       </div>

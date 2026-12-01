@@ -80,7 +80,7 @@ describe('ImagesPage', () => {
     await user.type(refInput, 'redis:7-alpine');
     await user.click(within(pullDialog).getByRole('button', { name: /Pull Image/i }));
     await waitFor(() => {
-      expect(pullSpy).toHaveBeenCalledWith('redis:7-alpine');
+      expect(pullSpy).toHaveBeenCalledWith('redis:7-alpine', 'local');
     });
     await user.click(within(pullDialog).getByRole('button', { name: 'Close' }));
 
@@ -91,7 +91,7 @@ describe('ImagesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Image' }));
 
     await waitFor(() => {
-      expect(removeSpy).toHaveBeenCalledWith('sha256:1234567890abcdef', true);
+      expect(removeSpy).toHaveBeenCalledWith('sha256:1234567890abcdef', true, 'local');
     });
   });
 });

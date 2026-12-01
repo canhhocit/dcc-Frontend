@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useToast } from '@/contexts/ToastContext';
 import { MAX_LOG_BUFFER_LINES, useLogStream, type BufferedLogLine } from '@/hooks/useLogStream';
 import { Card } from '@/components/ui/card';
@@ -71,6 +72,7 @@ const LogLineRow = React.memo(function LogLineRow({
 export function LogsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { settings, refreshTick, setDockerStatus } = useAppStatus();
+  const { activeEnvId } = useEnvironment();
   const { pushToast } = useToast();
 
   const [dockerStatus, setLocalDockerStatus] = React.useState<DockerStatus | null>(null);
@@ -100,7 +102,19 @@ export function LogsPage() {
     togglePause,
     clearLines,
     replaceLines,
-  } = useLogStream(selectedId || null, tail);
+  } = useLogStream(selectedId || null, tail, activeEnvId);
+
+  const prevEnvIdRef = React.useRef(activeEnvId);
+  React.useEffect(() => {
+    if (prevEnvIdRef.current !== activeEnvId) {
+      prevEnvIdRef.current = activeEnvId;
+      disconnect();
+      clearLines();
+      setContainers([]);
+      setLoadingContainers(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [activeEnvId, clearLines, disconnect, setSearchParams]);
 
   // Sync default tail when settings load
   React.useEffect(() => {
@@ -112,7 +126,7 @@ export function LogsPage() {
   const loadContainers = React.useCallback(async () => {
     setError(null);
     try {
-      const ds = await apiClient.getDockerStatus();
+      const ds = await apiClient.getDockerStatus(activeEnvId);
       setLocalDockerStatus(ds);
       setDockerStatus(ds);
       if (!ds.available) {
@@ -120,7 +134,7 @@ export function LogsPage() {
         setLoadingContainers(false);
         return;
       }
-      const list = await apiClient.getContainers(true);
+      const list = await apiClient.getContainers(true, activeEnvId);
       setContainers(list);
       setLoadingContainers(false);
     } catch (err) {
@@ -148,7 +162,7 @@ export function LogsPage() {
       }
       setLoadingContainers(false);
     }
-  }, [setDockerStatus]);
+  }, [activeEnvId, setDockerStatus]);
 
   React.useEffect(() => {
     void loadContainers();
@@ -170,7 +184,7 @@ export function LogsPage() {
       setFetchingTail(true);
       setError(null);
       try {
-        const res = await apiClient.getContainerLogs(containerId, tailCount, true);
+        const res = await apiClient.getContainerLogs(containerId, tailCount, true, activeEnvId);
         replaceLines(res.lines);
         setTruncated(res.truncated);
       } catch (err) {
@@ -182,7 +196,7 @@ export function LogsPage() {
         setFetchingTail(false);
       }
     },
-    [disconnect, replaceLines],
+    [activeEnvId, disconnect, replaceLines],
   );
 
   // Fetch initial static logs when selected container changes

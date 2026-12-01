@@ -5,6 +5,7 @@ import {
   Container,
   Layers,
   ScrollText,
+  Server,
   Settings,
   Terminal,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: Activity, end: true },
+  { to: '/servers', label: 'Servers', icon: Server, end: false },
   { to: '/containers', label: 'Containers', icon: Container, end: false },
   { to: '/images', label: 'Images', icon: Layers, end: false },
   { to: '/logs', label: 'Logs', icon: ScrollText, end: false },

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -180,6 +181,7 @@ const ContainerRow = React.memo(function ContainerRow({
 
 export function ContainersPage() {
   const { refreshTick, setDockerStatus } = useAppStatus();
+  const { activeEnvId } = useEnvironment();
   const { pushToast } = useToast();
 
   const [dockerStatus, setLocalDockerStatus] = React.useState<DockerStatus | null>(null);
@@ -202,7 +204,7 @@ export function ContainersPage() {
 
   const fetchStats = React.useCallback(async () => {
     try {
-      const list = await apiClient.getAllContainerStats();
+      const list = await apiClient.getAllContainerStats(activeEnvId);
       const map: Record<string, ContainerStats> = {};
       for (const s of list) {
         map[s.containerId] = s;
@@ -211,12 +213,12 @@ export function ContainersPage() {
     } catch {
       // Non-critical stats failure
     }
-  }, []);
+  }, [activeEnvId]);
 
   const loadContainers = React.useCallback(async () => {
     setError(null);
     try {
-      const status = await apiClient.getDockerStatus();
+      const status = await apiClient.getDockerStatus(activeEnvId);
       setLocalDockerStatus(status);
       setDockerStatus(status);
 
@@ -227,7 +229,7 @@ export function ContainersPage() {
         return;
       }
 
-      const list = await apiClient.getContainers(true);
+      const list = await apiClient.getContainers(true, activeEnvId);
       setContainers(list);
       setLoading(false);
 
@@ -261,7 +263,16 @@ export function ContainersPage() {
       }
       setLoading(false);
     }
-  }, [fetchStats, setDockerStatus]);
+  }, [activeEnvId, fetchStats, setDockerStatus]);
+
+  React.useEffect(() => {
+    setLoading(true);
+    setSelectedContainer(null);
+    setDetail(null);
+    setPendingAction(null);
+    setContainers([]);
+    setStatsById({});
+  }, [activeEnvId]);
 
   React.useEffect(() => {
     void loadContainers();
@@ -283,7 +294,7 @@ export function ContainersPage() {
     async (container: ContainerSummary) => {
       setBusyId(container.id);
       try {
-        const res = await apiClient.startContainer(container.id);
+        const res = await apiClient.startContainer(container.id, activeEnvId);
         pushToast({
           title: `Started ${container.name}`,
           description: res.message,
@@ -300,7 +311,7 @@ export function ContainersPage() {
         setBusyId(null);
       }
     },
-    [loadContainers, pushToast],
+    [activeEnvId, loadContainers, pushToast],
   );
 
   const handleConfirmAction = React.useCallback(async () => {
@@ -310,8 +321,8 @@ export function ContainersPage() {
     try {
       const res =
         pendingAction.action === 'stop'
-          ? await apiClient.stopContainer(pendingAction.container.id)
-          : await apiClient.restartContainer(pendingAction.container.id);
+          ? await apiClient.stopContainer(pendingAction.container.id, activeEnvId)
+          : await apiClient.restartContainer(pendingAction.container.id, activeEnvId);
       pushToast({
         title: `${pendingAction.action === 'stop' ? 'Stopped' : 'Restarted'} ${pendingAction.container.name}`,
         description: res.message,
@@ -329,22 +340,25 @@ export function ContainersPage() {
       setConfirmLoading(false);
       setBusyId(null);
     }
-  }, [loadContainers, pendingAction, pushToast]);
+  }, [activeEnvId, loadContainers, pendingAction, pushToast]);
 
-  const handleInspect = React.useCallback(async (container: ContainerSummary) => {
-    setSelectedContainer(container);
-    setDetail(null);
-    setDetailError(null);
-    setDetailLoading(true);
-    try {
-      const info = await apiClient.getContainerDetail(container.id);
-      setDetail(info);
-    } catch (err) {
-      setDetailError(err instanceof Error ? err.message : 'Failed to load container details');
-    } finally {
-      setDetailLoading(false);
-    }
-  }, []);
+  const handleInspect = React.useCallback(
+    async (container: ContainerSummary) => {
+      setSelectedContainer(container);
+      setDetail(null);
+      setDetailError(null);
+      setDetailLoading(true);
+      try {
+        const info = await apiClient.getContainerDetail(container.id, activeEnvId);
+        setDetail(info);
+      } catch (err) {
+        setDetailError(err instanceof Error ? err.message : 'Failed to load container details');
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    [activeEnvId],
+  );
 
   const counts = React.useMemo(() => {
     let running = 0;

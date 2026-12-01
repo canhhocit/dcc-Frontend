@@ -117,7 +117,7 @@ describe('ContainersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start worker-batch' }));
     await waitFor(() => {
-      expect(startSpy).toHaveBeenCalledWith('bbb444555666');
+      expect(startSpy).toHaveBeenCalledWith('bbb444555666', 'local');
     });
 
     // Switch back to All, search for api-gateway, and verify Stop opens confirmation modal
@@ -132,7 +132,7 @@ describe('ContainersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Stop Container' }));
     await waitFor(() => {
-      expect(stopSpy).toHaveBeenCalledWith('aaa111222333');
+      expect(stopSpy).toHaveBeenCalledWith('aaa111222333', 'local');
     });
   });
 });

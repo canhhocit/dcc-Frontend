@@ -8,12 +8,14 @@ interface UseMetricsStreamOptions {
   enabled?: boolean;
   maxPoints?: number;
   initialHistory?: SystemMetricsSnapshot[];
+  envId?: string;
 }
 
 export function useMetricsStream({
   enabled = true,
   maxPoints = 60,
   initialHistory,
+  envId = 'local',
 }: UseMetricsStreamOptions = {}) {
   const [history, setHistory] = React.useState<SystemMetricsSnapshot[]>(initialHistory ?? []);
   const [latest, setLatest] = React.useState<SystemMetricsSnapshot | null>(
@@ -29,10 +31,18 @@ export function useMetricsStream({
       setHistory(sliced);
       if (sliced.length > 0) {
         setLatest(sliced[sliced.length - 1]);
+      } else {
+        setLatest(null);
       }
     },
     [maxPoints],
   );
+
+  // Reset buffered telemetry when switching environments
+  React.useEffect(() => {
+    setHistory([]);
+    setLatest(null);
+  }, [envId]);
 
   React.useEffect(() => {
     if (!enabled || typeof EventSource === 'undefined') {
@@ -42,7 +52,7 @@ export function useMetricsStream({
 
     let closed = false;
     setConnectionState('connecting');
-    const url = apiClient.getSystemMetricsStreamUrl();
+    const url = apiClient.getSystemMetricsStreamUrl(envId);
     const es = new EventSource(url);
 
     const onOpen = () => {
@@ -84,7 +94,7 @@ export function useMetricsStream({
       es.removeEventListener('error', onError);
       es.close();
     };
-  }, [enabled, maxPoints]);
+  }, [enabled, envId, maxPoints]);
 
   return {
     history,

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ import type { DockerImage, DockerStatus } from '@/types/api';
 
 export function ImagesPage() {
   const { refreshTick, setDockerStatus } = useAppStatus();
+  const { activeEnvId } = useEnvironment();
   const { pushToast } = useToast();
 
   const [dockerStatus, setLocalDockerStatus] = React.useState<DockerStatus | null>(null);
@@ -55,7 +57,7 @@ export function ImagesPage() {
   const loadImages = React.useCallback(async () => {
     setError(null);
     try {
-      const status = await apiClient.getDockerStatus();
+      const status = await apiClient.getDockerStatus(activeEnvId);
       setLocalDockerStatus(status);
       setDockerStatus(status);
 
@@ -65,7 +67,7 @@ export function ImagesPage() {
         return;
       }
 
-      const list = await apiClient.getImages();
+      const list = await apiClient.getImages(activeEnvId);
       setImages(list);
       setLoading(false);
     } catch (err) {
@@ -93,7 +95,14 @@ export function ImagesPage() {
       }
       setLoading(false);
     }
-  }, [setDockerStatus]);
+  }, [activeEnvId, setDockerStatus]);
+
+  React.useEffect(() => {
+    setLoading(true);
+    setImages([]);
+    setRemoveTarget(null);
+    setPullOpen(false);
+  }, [activeEnvId]);
 
   React.useEffect(() => {
     void loadImages();
@@ -123,7 +132,7 @@ export function ImagesPage() {
     setPullOutput(null);
 
     try {
-      const res = await apiClient.pullImage(pullRef.trim());
+      const res = await apiClient.pullImage(pullRef.trim(), activeEnvId);
       setPullOutput(res.outputLines);
       pushToast({
         title: `Pulled ${res.reference}`,
@@ -148,7 +157,7 @@ export function ImagesPage() {
     if (!removeTarget) return;
     setRemoveLoading(true);
     try {
-      const res = await apiClient.removeImage(removeTarget.id, forceRemove);
+      const res = await apiClient.removeImage(removeTarget.id, forceRemove, activeEnvId);
       pushToast({
         title: `Removed ${removeTarget.repository}:${removeTarget.tag}`,
         description: res.message,

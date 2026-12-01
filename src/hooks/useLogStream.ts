@@ -10,7 +10,7 @@ export interface BufferedLogLine extends LogLine {
   _id: number;
 }
 
-export function useLogStream(containerId: string | null, tail: number) {
+export function useLogStream(containerId: string | null, tail: number, envId = 'local') {
   const [lines, setLines] = React.useState<BufferedLogLine[]>([]);
   const [status, setStatus] = React.useState<LogStreamStatus>('idle');
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
@@ -81,7 +81,7 @@ export function useLogStream(containerId: string | null, tail: number) {
     setLines([]);
     setDroppedCount(0);
 
-    const url = apiClient.getContainerLogStreamUrl(containerId, tail, true);
+    const url = apiClient.getContainerLogStreamUrl(containerId, tail, true, envId);
     const es = new EventSource(url);
     eventSourceRef.current = es;
 
@@ -129,7 +129,7 @@ export function useLogStream(containerId: string | null, tail: number) {
         setStatusMessage('Reconnecting to log stream...');
       }
     });
-  }, [appendLines, containerId, disconnect, tail]);
+  }, [appendLines, containerId, disconnect, envId, tail]);
 
   const togglePause = React.useCallback(() => {
     if (status !== 'streaming' && status !== 'paused') return;
@@ -163,7 +163,7 @@ export function useLogStream(containerId: string | null, tail: number) {
     setDroppedCount(0);
   }, []);
 
-  // Cleanup when containerId changes or component unmounts
+  // Cleanup when containerId or envId changes or component unmounts
   React.useEffect(() => {
     return () => {
       if (eventSourceRef.current) {
@@ -171,7 +171,7 @@ export function useLogStream(containerId: string | null, tail: number) {
         eventSourceRef.current = null;
       }
     };
-  }, [containerId]);
+  }, [containerId, envId]);
 
   return {
     lines,

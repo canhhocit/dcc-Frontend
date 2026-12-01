@@ -16,6 +16,10 @@ Web console for the **DevOps Control Center (DCC)** — a lightweight, local-fir
   - Live CPU, Memory, Disk, and Network RX/TX KPI cards with real-time Server-Sent Events (`GET /api/v1/system/metrics/stream`) and SVG sparkline history.
   - Host hardware & OS details card, mounted disk volumes breakdown table, Docker Engine summary card, and integrations status panel.
   - Non-blocking degraded banner when Docker Engine is offline so host telemetry continues uninterrupted.
+- **Servers / Remote SSH Environments (`/servers` & TopBar Switcher)**
+  - Add, test, edit, and delete remote Ubuntu/Linux SSH servers (`Public IP/Host`, custom `Port`, `Username`, and `Password`, `SSH Key Path`, or `Private Key` + optional passphrase).
+  - **Test Connection** probes OS, kernel, Docker availability, latency, and pins the server's SHA-256 SSH host key fingerprint (TOFU).
+  - **Environment Switcher** in the TopBar switches all Overview, Containers, Images, and Logs views between `Local Machine` and any saved SSH server.
 - **Containers (`/containers`)**
   - Search by name, image, or short ID; filter by state (`All`, `Running`, `Stopped`) with live counts.
   - Live CPU and memory statistics for running containers.

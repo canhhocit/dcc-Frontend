@@ -9,6 +9,11 @@ import type {
   ContainerSummary,
   DockerImage,
   DockerStatus,
+  EnvironmentDeleteResult,
+  EnvironmentDto,
+  EnvironmentTestRequest,
+  EnvironmentTestResultDto,
+  EnvironmentUpsertRequest,
   ImagePullResult,
   ImageRemoveResult,
   IntegrationStatus,
@@ -129,57 +134,93 @@ async function request<T>(
 }
 
 export const apiClient = {
+  // Environments (Local & Remote SSH Servers)
+  getEnvironments: () => request<EnvironmentDto[]>('/api/v1/environments'),
+  testEnvironment: (payload: EnvironmentTestRequest) =>
+    request<EnvironmentTestResultDto>('/api/v1/environments/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createEnvironment: (payload: EnvironmentUpsertRequest) =>
+    request<EnvironmentDto>('/api/v1/environments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateEnvironment: (id: string, payload: EnvironmentUpsertRequest) =>
+    request<EnvironmentDto>(`/api/v1/environments/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteEnvironment: (id: string) =>
+    request<EnvironmentDeleteResult>(`/api/v1/environments/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
   // System
   getSystemHealth: () => request<SystemHealth>('/api/v1/system/health'),
-  getSystemOverview: () => request<SystemOverview>('/api/v1/system/overview'),
-  getSystemHistory: (limit = 60) =>
-    request<SystemMetricsSnapshot[]>('/api/v1/system/history', { query: { limit } }),
-  getSystemMetricsStreamUrl: () => buildApiUrl('/api/v1/system/metrics/stream'),
+  getSystemOverview: (envId = 'local') =>
+    request<SystemOverview>('/api/v1/system/overview', { query: { envId } }),
+  getSystemHistory: (limit = 60, envId = 'local') =>
+    request<SystemMetricsSnapshot[]>('/api/v1/system/history', { query: { envId, limit } }),
+  getSystemMetricsStreamUrl: (envId = 'local') =>
+    buildApiUrl('/api/v1/system/metrics/stream', { envId }),
 
   // Docker Status & Containers
-  getDockerStatus: () => request<DockerStatus>('/api/v1/docker/status'),
-  getContainers: (all = true) =>
-    request<ContainerSummary[]>('/api/v1/docker/containers', { query: { all } }),
-  getContainerDetail: (id: string) =>
-    request<ContainerDetail>(`/api/v1/docker/containers/${encodeURIComponent(id)}`),
-  startContainer: (id: string) =>
+  getDockerStatus: (envId = 'local') =>
+    request<DockerStatus>('/api/v1/docker/status', { query: { envId } }),
+  getContainers: (all = true, envId = 'local') =>
+    request<ContainerSummary[]>('/api/v1/docker/containers', { query: { all, envId } }),
+  getContainerDetail: (id: string, envId = 'local') =>
+    request<ContainerDetail>(`/api/v1/docker/containers/${encodeURIComponent(id)}`, {
+      query: { envId },
+    }),
+  startContainer: (id: string, envId = 'local') =>
     request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/start`, {
       method: 'POST',
+      query: { envId },
     }),
-  stopContainer: (id: string) =>
+  stopContainer: (id: string, envId = 'local') =>
     request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/stop`, {
       method: 'POST',
+      query: { envId },
     }),
-  restartContainer: (id: string) =>
+  restartContainer: (id: string, envId = 'local') =>
     request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/restart`, {
       method: 'POST',
+      query: { envId },
     }),
-  getAllContainerStats: () => request<ContainerStats[]>('/api/v1/docker/containers/stats'),
-  getContainerStats: (id: string) =>
-    request<ContainerStats>(`/api/v1/docker/containers/${encodeURIComponent(id)}/stats`),
+  getAllContainerStats: (envId = 'local') =>
+    request<ContainerStats[]>('/api/v1/docker/containers/stats', { query: { envId } }),
+  getContainerStats: (id: string, envId = 'local') =>
+    request<ContainerStats>(`/api/v1/docker/containers/${encodeURIComponent(id)}/stats`, {
+      query: { envId },
+    }),
 
   // Docker Images
-  getImages: () => request<DockerImage[]>('/api/v1/docker/images'),
-  pullImage: (reference: string) =>
+  getImages: (envId = 'local') =>
+    request<DockerImage[]>('/api/v1/docker/images', { query: { envId } }),
+  pullImage: (reference: string, envId = 'local') =>
     request<ImagePullResult>('/api/v1/docker/images/pull', {
       method: 'POST',
+      query: { envId },
       body: JSON.stringify({ reference }),
     }),
-  removeImage: (id: string, force = false) =>
+  removeImage: (id: string, force = false, envId = 'local') =>
     request<ImageRemoveResult>(`/api/v1/docker/images/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      query: { force },
+      query: { force, envId },
     }),
 
   // Logs
-  getContainerLogs: (id: string, tail = 200, timestamps = true) =>
+  getContainerLogs: (id: string, tail = 200, timestamps = true, envId = 'local') =>
     request<ContainerLogsResponse>(`/api/v1/logs/containers/${encodeURIComponent(id)}`, {
-      query: { tail, timestamps },
+      query: { tail, timestamps, envId },
     }),
-  getContainerLogStreamUrl: (id: string, tail = 100, timestamps = true) =>
+  getContainerLogStreamUrl: (id: string, tail = 100, timestamps = true, envId = 'local') =>
     buildApiUrl(`/api/v1/logs/containers/${encodeURIComponent(id)}/stream`, {
       tail,
       timestamps,
+      envId,
     }),
 
   // Settings

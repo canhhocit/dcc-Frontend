@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { apiClient } from '@/lib/api-client';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import {
   applyThemeToDocument,
   getStoredTheme,
@@ -30,6 +31,7 @@ export interface AppStatusContextValue {
 const AppStatusContext = React.createContext<AppStatusContextValue | null>(null);
 
 export function AppStatusProvider({ children }: { children: React.ReactNode }) {
+  const { activeEnvId } = useEnvironment();
   const [backendState, setBackendState] = React.useState<BackendConnectionState>('loading');
   const [health, setHealth] = React.useState<SystemHealth | null>(null);
   const [dockerStatus, setDockerStatus] = React.useState<DockerStatus | null>(null);
@@ -60,47 +62,54 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
     };
   }, [theme]);
 
-  const fetchCoreStatus = React.useCallback(async (includeSettings = false) => {
-    const [healthRes, dockerRes, overviewRes, settingsRes] = await Promise.allSettled([
-      apiClient.getSystemHealth(),
-      apiClient.getDockerStatus(),
-      apiClient.getSystemOverview(),
-      includeSettings ? apiClient.getSettings() : Promise.resolve(null),
-    ]);
+  const fetchCoreStatus = React.useCallback(
+    async (includeSettings = false, envId = activeEnvId) => {
+      const [healthRes, dockerRes, overviewRes, settingsRes] = await Promise.allSettled([
+        apiClient.getSystemHealth(),
+        apiClient.getDockerStatus(envId),
+        apiClient.getSystemOverview(envId),
+        includeSettings ? apiClient.getSettings() : Promise.resolve(null),
+      ]);
 
-    if (healthRes.status === 'fulfilled') {
-      setHealth(healthRes.value);
-      setBackendState('online');
-    } else {
-      setHealth(null);
-      setBackendState('offline');
-    }
+      if (healthRes.status === 'fulfilled') {
+        setHealth(healthRes.value);
+        setBackendState('online');
+      } else {
+        setHealth(null);
+        setBackendState('offline');
+      }
 
-    if (dockerRes.status === 'fulfilled') {
-      setDockerStatus(dockerRes.value);
-    } else if (healthRes.status === 'rejected') {
-      setDockerStatus(null);
-    }
+      if (dockerRes.status === 'fulfilled') {
+        setDockerStatus(dockerRes.value);
+      } else {
+        setDockerStatus(null);
+      }
 
-    if (overviewRes.status === 'fulfilled' && overviewRes.value?.host?.hostname) {
-      setHostname(overviewRes.value.host.hostname);
-    }
+      if (overviewRes.status === 'fulfilled' && overviewRes.value?.host?.hostname) {
+        setHostname(overviewRes.value.host.hostname);
+      } else {
+        setHostname(null);
+      }
 
-    if (includeSettings && settingsRes.status === 'fulfilled' && settingsRes.value) {
-      setSettings(settingsRes.value);
-      setTheme(settingsRes.value.theme);
-    }
-  }, []);
+      if (includeSettings && settingsRes.status === 'fulfilled' && settingsRes.value) {
+        setSettings(settingsRes.value);
+        setTheme(settingsRes.value.theme);
+      }
+    },
+    [activeEnvId],
+  );
 
   React.useEffect(() => {
-    void fetchCoreStatus(true);
+    setDockerStatus(null);
+    setHostname(null);
+    void fetchCoreStatus(true, activeEnvId);
     const interval = window.setInterval(() => {
-      void fetchCoreStatus(false);
+      void fetchCoreStatus(false, activeEnvId);
     }, 15000);
     return () => {
       window.clearInterval(interval);
     };
-  }, [fetchCoreStatus]);
+  }, [activeEnvId, fetchCoreStatus]);
 
   const applySettings = React.useCallback((next: AppSettings) => {
     setSettings(next);

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useMetricsStream } from '@/hooks/useMetricsStream';
 import { SparklineChart } from '@/components/charts/SparklineChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,6 +39,7 @@ import type {
 
 export function OverviewPage() {
   const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
+  const { activeEnvId } = useEnvironment();
   const maxPoints = settings?.metricsHistorySize ?? 60;
 
   const [overview, setOverview] = React.useState<SystemOverview | null>(null);
@@ -49,14 +51,15 @@ export function OverviewPage() {
   const { history, latest, connectionState, seedHistory } = useMetricsStream({
     enabled: !error,
     maxPoints,
+    envId: activeEnvId,
   });
 
   const loadData = React.useCallback(async () => {
     setError(null);
     const [overviewRes, historyRes, dockerRes, integrationsRes] = await Promise.allSettled([
-      apiClient.getSystemOverview(),
-      apiClient.getSystemHistory(maxPoints),
-      apiClient.getDockerStatus(),
+      apiClient.getSystemOverview(activeEnvId),
+      apiClient.getSystemHistory(maxPoints, activeEnvId),
+      apiClient.getDockerStatus(activeEnvId),
       apiClient.getIntegrations(),
     ]);
 
@@ -70,6 +73,7 @@ export function OverviewPage() {
       }
     } else {
       const err = overviewRes.reason;
+      setOverview(null);
       setError({
         message: err instanceof Error ? err.message : 'Unable to load system overview',
         code: err instanceof ApiClientError ? err.code : undefined,
@@ -88,7 +92,13 @@ export function OverviewPage() {
     }
 
     setLoading(false);
-  }, [maxPoints, seedHistory, setDockerStatus, setHostname]);
+  }, [activeEnvId, maxPoints, seedHistory, setDockerStatus, setHostname]);
+
+  React.useEffect(() => {
+    setLoading(true);
+    setOverview(null);
+    setDocker(null);
+  }, [activeEnvId]);
 
   React.useEffect(() => {
     void loadData();

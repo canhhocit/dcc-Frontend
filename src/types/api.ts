@@ -220,3 +220,69 @@ export interface IntegrationStatus {
   phase: string;
   description: string;
 }
+
+// 8. Environments (Local & Remote SSH Servers)
+export type EnvironmentType = 'LOCAL' | 'SSH_LINUX';
+export type SshAuthType = 'NONE' | 'PASSWORD' | 'KEY_PATH' | 'PRIVATE_KEY';
+export type SshRemoteAuthType = 'PASSWORD' | 'KEY_PATH' | 'PRIVATE_KEY';
+
+export interface EnvironmentDto {
+  id: string;
+  name: string;
+  type: EnvironmentType;
+  host: string;
+  port: number | null;
+  username: string | null;
+  authType: SshAuthType;
+  keyPath: string | null;
+  hostFingerprint: string | null;
+  dockerEnabled: boolean;
+  hasSecret: boolean;
+  hasPassphrase: boolean;
+  isDefault: boolean;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface EnvironmentUpsertRequest {
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  authType: SshRemoteAuthType;
+  keyPath?: string;
+  secret?: string;
+  passphrase?: string;
+  hostFingerprint?: string;
+  dockerEnabled: boolean;
+}
+
+export interface EnvironmentTestRequest {
+  environmentId?: string;
+  host?: string;
+  port?: number;
+  username?: string;
+  authType?: SshRemoteAuthType;
+  keyPath?: string;
+  secret?: string;
+  passphrase?: string;
+  hostFingerprint?: string;
+}
+
+export interface EnvironmentTestResultDto {
+  reachable: boolean;
+  hostname: string | null;
+  osName: string | null;
+  kernel: string | null;
+  dockerAvailable: boolean;
+  dockerVersion: string | null;
+  hostFingerprint: string | null;
+  latencyMs: number;
+  message: string;
+}
+
+export interface EnvironmentDeleteResult {
+  id: string;
+  deleted: boolean;
+  message: string;
+}

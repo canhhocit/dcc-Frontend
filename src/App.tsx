@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppStatusProvider } from '@/contexts/AppStatusContext';
+import { EnvironmentProvider } from '@/contexts/EnvironmentContext';
 import { ToastProvider } from '@/contexts/ToastContext';
+import { ServersPage } from '@/pages/ServersPage';
 import { AppShell } from '@/components/layout/AppShell';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { ContainersPage } from '@/pages/ContainersPage';
@@ -14,6 +16,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route path="/" element={<OverviewPage />} />
+        <Route path="/servers" element={<ServersPage />} />
         <Route path="/containers" element={<ContainersPage />} />
         <Route path="/images" element={<ImagesPage />} />
         <Route path="/logs" element={<LogsPage />} />
@@ -29,9 +32,11 @@ export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ToastProvider>
-        <AppStatusProvider>
-          <AppRoutes />
-        </AppStatusProvider>
+        <EnvironmentProvider>
+          <AppStatusProvider>
+            <AppRoutes />
+          </AppStatusProvider>
+        </EnvironmentProvider>
       </ToastProvider>
     </BrowserRouter>
   );
