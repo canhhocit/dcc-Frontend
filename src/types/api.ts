@@ -1,0 +1,222 @@
+export interface ApiError {
+  code: string;
+  message: string;
+  details?: Record<string, unknown> | null;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data: T | null;
+  error: ApiError | null;
+  timestamp: string;
+}
+
+// 1. System
+export interface SystemHealth {
+  status: string;
+  version: string;
+  uptimeSeconds: number;
+  timestamp: string;
+}
+
+export interface HostInfo {
+  hostname: string;
+  osName: string;
+  osVersion: string;
+  architecture: string;
+  cpuModel: string;
+  physicalCores: number;
+  logicalCores: number;
+  uptimeSeconds: number;
+}
+
+export interface DiskPartitionMetrics {
+  name: string;
+  mount: string;
+  totalBytes: number;
+  usedBytes: number;
+  usagePercent: number;
+}
+
+export interface SystemMetricsSnapshot {
+  timestamp: string;
+  cpuUsagePercent: number;
+  memoryUsedBytes: number;
+  memoryTotalBytes: number;
+  memoryUsagePercent: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  diskUsagePercent: number;
+  networkRxBytesPerSec: number;
+  networkTxBytesPerSec: number;
+  disks: DiskPartitionMetrics[];
+}
+
+export interface SystemOverview {
+  host: HostInfo;
+  snapshot: SystemMetricsSnapshot;
+}
+
+// 2. Docker Status & Containers
+export interface DockerStatus {
+  available: boolean;
+  engineVersion: string | null;
+  apiVersion: string | null;
+  os: string | null;
+  architecture: string | null;
+  containersRunning: number;
+  containersPaused: number;
+  containersStopped: number;
+  imagesCount: number;
+  message: string | null;
+}
+
+export interface ContainerSummary {
+  id: string;
+  shortId: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  createdAt: string;
+  ports: string[];
+}
+
+export interface ContainerMount {
+  type: string;
+  source: string;
+  destination: string;
+  rw: boolean;
+}
+
+export interface ContainerPort {
+  containerPort: string;
+  hostIp: string | null;
+  hostPort: string | null;
+  protocol: string;
+}
+
+export interface ContainerDetail {
+  id: string;
+  shortId: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  createdAt: string;
+  startedAt: string | null;
+  restartCount: number;
+  platform: string | null;
+  command: string | null;
+  envKeys: string[];
+  mounts: ContainerMount[];
+  ports: ContainerPort[];
+  networks: string[];
+  labels: Record<string, string>;
+}
+
+export interface ContainerActionResult {
+  containerId: string;
+  action: string;
+  success: boolean;
+  message: string;
+}
+
+export interface ContainerStats {
+  containerId: string;
+  name: string;
+  cpuPercent: number;
+  memoryUsageBytes: number;
+  memoryLimitBytes: number;
+  memoryPercent: number;
+  netInputBytes: number;
+  netOutputBytes: number;
+  blockInputBytes: number;
+  blockOutputBytes: number;
+  pids: number;
+}
+
+// 3. Docker Images
+export interface DockerImage {
+  id: string;
+  shortId: string;
+  repository: string;
+  tag: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ImagePullResult {
+  reference: string;
+  status: string;
+  outputLines: string[];
+}
+
+export interface ImageRemoveResult {
+  imageId: string;
+  removed: boolean;
+  message: string;
+}
+
+// 4. Centralized Log Viewer
+export type LogStreamType = 'stdout' | 'stderr' | 'unknown';
+
+export interface LogLine {
+  timestamp: string | null;
+  stream: LogStreamType;
+  message: string;
+}
+
+export interface ContainerLogsResponse {
+  containerId: string;
+  tail: number;
+  truncated: boolean;
+  lines: LogLine[];
+}
+
+export interface LogStreamStatusEvent {
+  connected: boolean;
+  message: string;
+}
+
+// 5. Settings
+export type ThemePreference = 'dark' | 'light' | 'system';
+
+export interface AppSettings {
+  metricsIntervalSeconds: number;
+  metricsHistorySize: number;
+  defaultLogTail: number;
+  dockerCommandTimeoutSeconds: number;
+  dockerCliPath: string;
+  theme: ThemePreference;
+}
+
+// 6. Audit
+export interface AuditEntry {
+  id: number | string;
+  timestamp: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  status: string;
+  message: string;
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+// 7. Integrations
+export interface IntegrationStatus {
+  id: string;
+  name: string;
+  category: string;
+  status: string;
+  available: boolean;
+  phase: string;
+  description: string;
+}

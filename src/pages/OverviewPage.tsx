@@ -1,0 +1,583 @@
+import * as React from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Container,
+  Cpu,
+  HardDrive,
+  MemoryStick,
+  Network,
+  Plug,
+  Radio,
+  Server,
+} from 'lucide-react';
+import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useMetricsStream } from '@/hooks/useMetricsStream';
+import { SparklineChart } from '@/components/charts/SparklineChart';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DockerOfflineBanner } from '@/components/common/DockerOfflineBanner';
+import { ErrorState } from '@/components/common/ErrorState';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import {
+  formatBytes,
+  formatBytesPerSec,
+  formatPercent,
+  formatTimeShort,
+  formatUptime,
+} from '@/lib/utils';
+import type {
+  DockerStatus,
+  IntegrationStatus,
+  SystemOverview,
+} from '@/types/api';
+
+export function OverviewPage() {
+  const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
+  const maxPoints = settings?.metricsHistorySize ?? 60;
+
+  const [overview, setOverview] = React.useState<SystemOverview | null>(null);
+  const [docker, setDocker] = React.useState<DockerStatus | null>(null);
+  const [integrations, setIntegrations] = React.useState<IntegrationStatus[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
+
+  const { history, latest, connectionState, seedHistory } = useMetricsStream({
+    enabled: !error,
+    maxPoints,
+  });
+
+  const loadData = React.useCallback(async () => {
+    setError(null);
+    const [overviewRes, historyRes, dockerRes, integrationsRes] = await Promise.allSettled([
+      apiClient.getSystemOverview(),
+      apiClient.getSystemHistory(maxPoints),
+      apiClient.getDockerStatus(),
+      apiClient.getIntegrations(),
+    ]);
+
+    if (overviewRes.status === 'fulfilled') {
+      setOverview(overviewRes.value);
+      setHostname(overviewRes.value.host.hostname);
+      if (historyRes.status === 'fulfilled' && historyRes.value.length > 0) {
+        seedHistory(historyRes.value);
+      } else {
+        seedHistory([overviewRes.value.snapshot]);
+      }
+    } else {
+      const err = overviewRes.reason;
+      setError({
+        message: err instanceof Error ? err.message : 'Unable to load system overview',
+        code: err instanceof ApiClientError ? err.code : undefined,
+      });
+    }
+
+    if (dockerRes.status === 'fulfilled') {
+      setDocker(dockerRes.value);
+      setDockerStatus(dockerRes.value);
+    } else {
+      setDocker(null);
+    }
+
+    if (integrationsRes.status === 'fulfilled') {
+      setIntegrations(integrationsRes.value);
+    }
+
+    setLoading(false);
+  }, [maxPoints, seedHistory, setDockerStatus, setHostname]);
+
+  React.useEffect(() => {
+    void loadData();
+  }, [loadData, refreshTick]);
+
+  const activeSnapshot = latest ?? overview?.snapshot ?? null;
+
+  const cpuSeries = React.useMemo(
+    () => [
+      {
+        label: 'CPU',
+        values: history.map((s) => s.cpuUsagePercent),
+        strokeClass: 'stroke-blue-500',
+        fillClass: 'fill-blue-500/10',
+      },
+    ],
+    [history],
+  );
+
+  const memSeries = React.useMemo(
+    () => [
+      {
+        label: 'Memory',
+        values: history.map((s) => s.memoryUsagePercent),
+        strokeClass: 'stroke-emerald-500',
+        fillClass: 'fill-emerald-500/10',
+      },
+    ],
+    [history],
+  );
+
+  const diskSeries = React.useMemo(
+    () => [
+      {
+        label: 'Disk',
+        values: history.map((s) => s.diskUsagePercent),
+        strokeClass: 'stroke-amber-500',
+        fillClass: 'fill-amber-500/10',
+      },
+    ],
+    [history],
+  );
+
+  const netSeries = React.useMemo(
+    () => [
+      {
+        label: 'RX',
+        values: history.map((s) => s.networkRxBytesPerSec),
+        strokeClass: 'stroke-blue-500',
+        fillClass: 'fill-blue-500/10',
+      },
+      {
+        label: 'TX',
+        values: history.map((s) => s.networkTxBytesPerSec),
+        strokeClass: 'stroke-emerald-500',
+      },
+    ],
+    [history],
+  );
+
+  if (loading) {
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="Loading system overview">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i}>
+              <CardContent className="space-y-3 p-4">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-7 w-24" />
+                <Skeleton className="h-14 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-28 w-full" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-28 w-full" />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !overview) {
+    return (
+      <ErrorState
+        title="Unable to load system metrics"
+        message={error.message}
+        code={error.code}
+        onRetry={() => {
+          setLoading(true);
+          void loadData();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Live stream bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2">
+          <Radio
+            className={`h-3.5 w-3.5 ${
+              connectionState === 'connected' ? 'text-emerald-500' : 'text-amber-500'
+            }`}
+            aria-hidden="true"
+          />
+          <span>
+            Metrics stream:{' '}
+            <strong className="font-medium text-foreground capitalize">{connectionState}</strong>
+          </span>
+          <span className="text-border">|</span>
+          <span className="font-mono text-[11px] tabular-nums">
+            {history.length} samples buffered
+          </span>
+        </div>
+        {activeSnapshot && (
+          <span className="font-mono text-[11px] tabular-nums">
+            Updated {formatTimeShort(activeSnapshot.timestamp)}
+          </span>
+        )}
+      </div>
+
+      {/* Non-blocking Docker offline alert */}
+      {docker && !docker.available && (
+        <DockerOfflineBanner compact message={docker.message} onRetry={() => void loadData()} />
+      )}
+
+      {/* KPI Metric Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-medium">CPU Usage</span>
+              <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {formatPercent(activeSnapshot?.cpuUsagePercent)}
+              </span>
+              {overview && (
+                <span className="font-mono text-[11px] text-muted-foreground">
+                  {overview.host.physicalCores}C / {overview.host.logicalCores}T
+                </span>
+              )}
+            </div>
+            <div className="mt-3">
+              <SparklineChart
+                series={cpuSeries}
+                min={0}
+                max={100}
+                ariaLabel="CPU usage percentage history"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-medium">Memory</span>
+              <MemoryStick className="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {formatPercent(activeSnapshot?.memoryUsagePercent)}
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {formatBytes(activeSnapshot?.memoryUsedBytes)} /{' '}
+                {formatBytes(activeSnapshot?.memoryTotalBytes)}
+              </span>
+            </div>
+            <div className="mt-3">
+              <SparklineChart
+                series={memSeries}
+                min={0}
+                max={100}
+                ariaLabel="Memory usage percentage history"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-medium">Disk Usage</span>
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2">
+              <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+                {formatPercent(activeSnapshot?.diskUsagePercent)}
+              </span>
+              <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                {formatBytes(activeSnapshot?.diskUsedBytes)} /{' '}
+                {formatBytes(activeSnapshot?.diskTotalBytes)}
+              </span>
+            </div>
+            <div className="mt-3">
+              <SparklineChart
+                series={diskSeries}
+                min={0}
+                max={100}
+                ariaLabel="Disk usage percentage history"
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span className="font-medium">Network Throughput</span>
+              <Network className="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
+              <span className="inline-flex items-center gap-1 text-foreground">
+                <ArrowDown className="h-3 w-3 text-blue-500" aria-hidden="true" />
+                <strong className="text-sm font-semibold">
+                  {formatBytesPerSec(activeSnapshot?.networkRxBytesPerSec)}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <ArrowUp className="h-3 w-3 text-emerald-500" aria-hidden="true" />
+                <span>{formatBytesPerSec(activeSnapshot?.networkTxBytesPerSec)}</span>
+              </span>
+            </div>
+            <div className="mt-3">
+              <SparklineChart
+                series={netSeries}
+                min={0}
+                ariaLabel="Network RX and TX bytes per second history"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Host Details & Docker Engine Summary */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Server className="h-3.5 w-3.5" aria-hidden="true" />
+              Host Details
+            </CardTitle>
+            {overview && (
+              <span className="font-mono text-[11px] text-muted-foreground">
+                Uptime {formatUptime(overview.host.uptimeSeconds)}
+              </span>
+            )}
+          </CardHeader>
+          <CardContent>
+            {overview ? (
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 text-xs sm:grid-cols-2">
+                <div>
+                  <dt className="text-[11px] text-muted-foreground">Hostname</dt>
+                  <dd className="mt-0.5 truncate font-mono text-foreground">
+                    {overview.host.hostname}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-muted-foreground">Operating System</dt>
+                  <dd className="mt-0.5 truncate font-mono text-foreground">
+                    {overview.host.osName} {overview.host.osVersion}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-muted-foreground">Architecture</dt>
+                  <dd className="mt-0.5 font-mono text-foreground">
+                    {overview.host.architecture}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-muted-foreground">CPU Topology</dt>
+                  <dd className="mt-0.5 font-mono text-foreground">
+                    {overview.host.physicalCores} physical / {overview.host.logicalCores} logical
+                  </dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-[11px] text-muted-foreground">Processor</dt>
+                  <dd className="mt-0.5 truncate font-mono text-foreground" title={overview.host.cpuModel}>
+                    {overview.host.cpuModel}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="text-xs text-muted-foreground">Host details unavailable.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Container className="h-3.5 w-3.5" aria-hidden="true" />
+              Docker Engine
+            </CardTitle>
+            {docker && (
+              <StatusBadge status={docker.available ? 'connected' : 'offline'} />
+            )}
+          </CardHeader>
+          <CardContent>
+            {docker?.available ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Running
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-500">
+                      {docker.containersRunning}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Paused
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-500">
+                      {docker.containersPaused}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Stopped
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {docker.containersStopped}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-border bg-background p-2.5">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Images
+                    </p>
+                    <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                      {docker.imagesCount}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="font-mono text-[11px]">
+                    Engine {docker.engineVersion ?? '—'} (API {docker.apiVersion ?? '—'}) ·{' '}
+                    {docker.os ?? '—'}/{docker.architecture ?? '—'}
+                  </span>
+                  <Link
+                    to="/containers"
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    Manage containers
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 text-xs">
+                <p className="text-muted-foreground">
+                  {docker?.message ||
+                    'Docker Engine is not reachable. Local host metrics remain operational.'}
+                </p>
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/settings"
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    Configure Docker CLI path
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Disk Volumes & Integrations */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
+              Disk Volumes
+            </CardTitle>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {activeSnapshot?.disks?.length ?? 0} mounted
+            </span>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border bg-surface-elevated/50 text-[11px] font-medium text-muted-foreground">
+                    <th className="px-4 py-2">Volume</th>
+                    <th className="px-4 py-2">Mount</th>
+                    <th className="px-4 py-2 text-right">Used / Total</th>
+                    <th className="px-4 py-2 text-right">Usage</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {activeSnapshot?.disks && activeSnapshot.disks.length > 0 ? (
+                    activeSnapshot.disks.map((disk) => (
+                      <tr key={`${disk.name}-${disk.mount}`} className="hover:bg-accent/30">
+                        <td className="px-4 py-2.5 font-medium text-foreground">{disk.name}</td>
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground">
+                          {disk.mount}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {formatBytes(disk.usedBytes)} / {formatBytes(disk.totalBytes)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                              <div
+                                className={`h-full rounded-full ${
+                                  disk.usagePercent >= 90
+                                    ? 'bg-red-500'
+                                    : disk.usagePercent >= 75
+                                      ? 'bg-amber-500'
+                                      : 'bg-primary'
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(0, disk.usagePercent))}%` }}
+                              />
+                            </div>
+                            <span className="w-11 font-mono text-[11px] tabular-nums text-foreground">
+                              {formatPercent(disk.usagePercent)}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
+                        No disk volume telemetry reported.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Plug className="h-3.5 w-3.5" aria-hidden="true" />
+              Integrations
+            </CardTitle>
+            <Link
+              to="/settings"
+              className="text-[11px] font-medium text-primary hover:underline"
+            >
+              Details
+            </Link>
+          </CardHeader>
+          <CardContent className="divide-y divide-border p-0">
+            {integrations.length > 0 ? (
+              integrations.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">{item.name}</p>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">{item.category}</span>
+                      <Badge variant="muted" className="px-1.5 py-0 text-[10px]">
+                        {item.phase}
+                      </Badge>
+                    </div>
+                  </div>
+                  <StatusBadge status={item.status} />
+                </div>
+              ))
+            ) : (
+              <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+                No integrations registered.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

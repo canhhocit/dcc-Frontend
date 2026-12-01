@@ -1,0 +1,206 @@
+import type {
+  ApiResponse,
+  AppSettings,
+  AuditPage,
+  ContainerActionResult,
+  ContainerDetail,
+  ContainerLogsResponse,
+  ContainerStats,
+  ContainerSummary,
+  DockerImage,
+  DockerStatus,
+  ImagePullResult,
+  ImageRemoveResult,
+  IntegrationStatus,
+  SystemHealth,
+  SystemMetricsSnapshot,
+  SystemOverview,
+} from '@/types/api';
+
+const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
+
+export function getApiBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_API_BASE_URL;
+  if (envUrl !== undefined) {
+    return envUrl.replace(/\/+$/, '');
+  }
+  return DEFAULT_BASE_URL;
+}
+
+export function buildApiUrl(path: string, query?: Record<string, string | number | boolean | undefined>): string {
+  const base = getApiBaseUrl();
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const params = new URLSearchParams();
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== '') {
+        params.set(key, String(value));
+      }
+    }
+  }
+  const qs = params.toString();
+  return `${base}${normalizedPath}${qs ? `?${qs}` : ''}`;
+}
+
+export class ApiClientError extends Error {
+  public readonly status: number;
+  public readonly code: string;
+  public readonly details?: Record<string, unknown> | null;
+
+  constructor(
+    message: string,
+    status: number,
+    code = 'API_ERROR',
+    details?: Record<string, unknown> | null,
+  ) {
+    super(message);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+async function request<T>(
+  path: string,
+  options?: RequestInit & { query?: Record<string, string | number | boolean | undefined> },
+): Promise<T> {
+  const { query, headers, ...fetchOptions } = options ?? {};
+  const url = buildApiUrl(path, query);
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...fetchOptions,
+      headers: {
+        Accept: 'application/json',
+        ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to connect to DCC backend';
+    throw new ApiClientError(
+      `Cannot reach backend API (${msg}). Ensure dcc-backend is running at ${getApiBaseUrl() || window.location.origin}.`,
+      0,
+      'NETWORK_ERROR',
+    );
+  }
+
+  let payload: ApiResponse<T> | null = null;
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) {
+    try {
+      payload = (await response.json()) as ApiResponse<T>;
+    } catch {
+      throw new ApiClientError(
+        `Invalid JSON response from server (HTTP ${response.status})`,
+        response.status,
+        'INVALID_JSON',
+      );
+    }
+  }
+
+  if (!response.ok) {
+    const errorCode = payload?.error?.code ?? `HTTP_${response.status}`;
+    const errorMessage =
+      payload?.error?.message ?? `Request failed with status ${response.status} ${response.statusText}`;
+    throw new ApiClientError(errorMessage, response.status, errorCode, payload?.error?.details);
+  }
+
+  if (!payload) {
+    throw new ApiClientError(
+      `Unexpected empty response from server (HTTP ${response.status})`,
+      response.status,
+      'EMPTY_RESPONSE',
+    );
+  }
+
+  if (!payload.success) {
+    throw new ApiClientError(
+      payload.error?.message ?? 'API returned an unsuccessful response',
+      response.status,
+      payload.error?.code ?? 'API_ERROR',
+      payload.error?.details,
+    );
+  }
+
+  return payload.data as T;
+}
+
+export const apiClient = {
+  // System
+  getSystemHealth: () => request<SystemHealth>('/api/v1/system/health'),
+  getSystemOverview: () => request<SystemOverview>('/api/v1/system/overview'),
+  getSystemHistory: (limit = 60) =>
+    request<SystemMetricsSnapshot[]>('/api/v1/system/history', { query: { limit } }),
+  getSystemMetricsStreamUrl: () => buildApiUrl('/api/v1/system/metrics/stream'),
+
+  // Docker Status & Containers
+  getDockerStatus: () => request<DockerStatus>('/api/v1/docker/status'),
+  getContainers: (all = true) =>
+    request<ContainerSummary[]>('/api/v1/docker/containers', { query: { all } }),
+  getContainerDetail: (id: string) =>
+    request<ContainerDetail>(`/api/v1/docker/containers/${encodeURIComponent(id)}`),
+  startContainer: (id: string) =>
+    request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/start`, {
+      method: 'POST',
+    }),
+  stopContainer: (id: string) =>
+    request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/stop`, {
+      method: 'POST',
+    }),
+  restartContainer: (id: string) =>
+    request<ContainerActionResult>(`/api/v1/docker/containers/${encodeURIComponent(id)}/restart`, {
+      method: 'POST',
+    }),
+  getAllContainerStats: () => request<ContainerStats[]>('/api/v1/docker/containers/stats'),
+  getContainerStats: (id: string) =>
+    request<ContainerStats>(`/api/v1/docker/containers/${encodeURIComponent(id)}/stats`),
+
+  // Docker Images
+  getImages: () => request<DockerImage[]>('/api/v1/docker/images'),
+  pullImage: (reference: string) =>
+    request<ImagePullResult>('/api/v1/docker/images/pull', {
+      method: 'POST',
+      body: JSON.stringify({ reference }),
+    }),
+  removeImage: (id: string, force = false) =>
+    request<ImageRemoveResult>(`/api/v1/docker/images/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      query: { force },
+    }),
+
+  // Logs
+  getContainerLogs: (id: string, tail = 200, timestamps = true) =>
+    request<ContainerLogsResponse>(`/api/v1/logs/containers/${encodeURIComponent(id)}`, {
+      query: { tail, timestamps },
+    }),
+  getContainerLogStreamUrl: (id: string, tail = 100, timestamps = true) =>
+    buildApiUrl(`/api/v1/logs/containers/${encodeURIComponent(id)}/stream`, {
+      tail,
+      timestamps,
+    }),
+
+  // Settings
+  getSettings: () => request<AppSettings>('/api/v1/settings'),
+  updateSettings: (settings: AppSettings) =>
+    request<AppSettings>('/api/v1/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
+
+  // Audit
+  getAuditLogs: (params?: { page?: number; size?: number; action?: string; status?: string }) =>
+    request<AuditPage>('/api/v1/audit', {
+      query: {
+        page: params?.page ?? 0,
+        size: params?.size ?? 25,
+        action: params?.action ?? '',
+        status: params?.status ?? '',
+      },
+    }),
+
+  // Integrations
+  getIntegrations: () => request<IntegrationStatus[]>('/api/v1/integrations'),
+};
