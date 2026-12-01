@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppStatusProvider } from '@/contexts/AppStatusContext';
 import { EnvironmentProvider } from '@/contexts/EnvironmentContext';
 import { ToastProvider } from '@/contexts/ToastContext';
+import { ArgoCdPage } from '@/pages/ArgoCdPage';
 import { CicdPage } from '@/pages/CicdPage';
 import { ServersPage } from '@/pages/ServersPage';
 import { ServicesPage } from '@/pages/ServicesPage';
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route path="/servers" element={<ServersPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/cicd" element={<CicdPage />} />
+        <Route path="/argocd" element={<ArgoCdPage />} />
         <Route path="/containers" element={<ContainersPage />} />
         <Route path="/images" element={<ImagesPage />} />
         <Route path="/logs" element={<LogsPage />} />

@@ -457,3 +457,66 @@ export interface DeployMonitorStatusDto {
   checkedAt: string;
   message: string;
 }
+
+export interface EnvironmentSummaryDto {
+  envId: string;
+  pinnedServices: VmServiceDetailDto[];
+  healthChecked: boolean;
+  healthCheckUrl: string | null;
+  healthStatusCode: number | null;
+  healthHealthy: boolean;
+  healthLatencyMs: number;
+  healthBodySnippet: string | null;
+}
+
+// 11. ArgoCD (Phase 5 GitOps)
+export interface ArgoCdConnectionDto {
+  id: string;
+  name: string;
+  baseUrl: string;
+  insecureTls: boolean;
+  hasToken: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ArgoCdUpsertRequest {
+  name: string;
+  baseUrl: string;
+  token: string;
+  insecureTls?: boolean;
+}
+
+export interface ArgoCdTestRequest {
+  connectionId?: string;
+  baseUrl?: string;
+  token?: string;
+  insecureTls?: boolean;
+}
+
+export interface ArgoCdTestResultDto {
+  reachable: boolean;
+  version: string | null;
+  latencyMs: number;
+  message: string;
+}
+
+export interface ArgoCdApplicationDto {
+  name: string;
+  project: string;
+  namespace: string;
+  repoUrl: string;
+  path: string;
+  targetRevision: string;
+  syncStatus: string;
+  healthStatus: string;
+  currentRevision: string;
+  operationPhase: string;
+}
+
+export interface ArgoCdSyncResultDto {
+  connectionId: string;
+  applicationName: string;
+  synced: boolean;
+  message: string;
+}

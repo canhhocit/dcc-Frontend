@@ -11,6 +11,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/servers': 'Servers',
   '/services': 'VM Services & Journalctl',
   '/cicd': 'CI/CD & Deploy Monitors',
+  '/argocd': 'ArgoCD GitOps',
   '/containers': 'Containers',
   '/images': 'Images',
   '/logs': 'Log Viewer',

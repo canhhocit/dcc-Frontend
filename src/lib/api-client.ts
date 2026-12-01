@@ -1,6 +1,12 @@
 import type {
   ApiResponse,
   AppSettings,
+  ArgoCdApplicationDto,
+  ArgoCdConnectionDto,
+  ArgoCdSyncResultDto,
+  ArgoCdTestRequest,
+  ArgoCdTestResultDto,
+  ArgoCdUpsertRequest,
   AuditPage,
   ContainerActionResult,
   ContainerDetail,
@@ -15,6 +21,7 @@ import type {
   DockerStatus,
   EnvironmentDeleteResult,
   EnvironmentDto,
+  EnvironmentSummaryDto,
   EnvironmentTestRequest,
   EnvironmentTestResultDto,
   EnvironmentUpsertRequest,
@@ -182,6 +189,8 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getEnvironmentSummary: (envId: string) =>
+    request<EnvironmentSummaryDto>(`/api/v1/environments/${encodeURIComponent(envId)}/summary`),
 
   // System
   getSystemHealth: () => request<SystemHealth>('/api/v1/system/health'),
@@ -283,6 +292,15 @@ export const apiClient = {
     request<VmLogsResponse>('/api/v1/vm/logs', { query: { unit, tail, envId } }),
   getVmServiceLogStreamUrl: (unit: string, tail = 100, envId: string) =>
     buildApiUrl('/api/v1/vm/logs/stream', { unit, tail, envId }),
+  restartVmService: (unit: string, envId: string) =>
+    request<{ unit: string; restarted: boolean; message: string }>(
+      `/api/v1/vm/services/${encodeURIComponent(unit)}/restart`,
+      { method: 'POST', query: { envId } },
+    ),
+  getVmFileLogs: (path: string, tail = 200, envId: string) =>
+    request<VmLogsResponse>('/api/v1/vm/files/logs', { query: { path, tail, envId } }),
+  getVmFileLogStreamUrl: (path: string, tail = 100, envId: string) =>
+    buildApiUrl('/api/v1/vm/files/logs/stream', { path, tail, envId }),
 
   // CI/CD (Jenkins & Deploy Monitors)
   getJenkinsConnections: () => request<JenkinsConnectionDto[]>('/api/v1/cicd/jenkins'),
@@ -336,4 +354,31 @@ export const apiClient = {
     ),
   getDeployMonitorStatus: (id: string) =>
     request<DeployMonitorStatusDto>(`/api/v1/cicd/monitors/${encodeURIComponent(id)}/status`),
+
+  // ArgoCD (Phase 5)
+  getArgoCdConnections: () => request<ArgoCdConnectionDto[]>('/api/v1/argocd/connections'),
+  testArgoCdConnection: (payload: ArgoCdTestRequest) =>
+    request<ArgoCdTestResultDto>('/api/v1/argocd/connections/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createArgoCdConnection: (payload: ArgoCdUpsertRequest) =>
+    request<ArgoCdConnectionDto>('/api/v1/argocd/connections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteArgoCdConnection: (id: string) =>
+    request<{ id: string; deleted: boolean; message: string }>(
+      `/api/v1/argocd/connections/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  getArgoCdApplications: (connectionId: string) =>
+    request<ArgoCdApplicationDto[]>(
+      `/api/v1/argocd/connections/${encodeURIComponent(connectionId)}/applications`,
+    ),
+  syncArgoCdApplication: (connectionId: string, appName: string) =>
+    request<ArgoCdSyncResultDto>(
+      `/api/v1/argocd/connections/${encodeURIComponent(connectionId)}/sync`,
+      { method: 'POST', query: { app: appName } },
+    ),
 };

@@ -1,10 +1,12 @@
 import * as React from 'react';
 import {
   Activity,
+  FileText,
   Pause,
   Pin,
   Play,
   RefreshCw,
+  RotateCw,
   Search,
   Server,
   Square,
@@ -17,6 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { cn, formatBytes } from '@/lib/utils';
@@ -118,6 +121,15 @@ export function ServicesPage() {
   const [detail, setDetail] = React.useState<VmServiceDetailDto | null>(null);
   const [detailLoading, setDetailLoading] = React.useState(false);
 
+  // Restart service confirmation
+  const [restartTarget, setRestartTarget] = React.useState<string | null>(null);
+  const [restarting, setRestarting] = React.useState(false);
+
+  // Custom Log File mode
+  const [logMode, setLogMode] = React.useState<'systemd' | 'file'>('systemd');
+  const [customFilePath, setCustomFilePath] = React.useState('/var/log/nginx/error.log');
+  const [activeFilePath, setActiveFilePath] = React.useState<string | null>(null);
+
   // Journalctl logs + live SSE stream
   const [logs, setLogs] = React.useState<LogLine[]>([]);
   const [logsLoading, setLogsLoading] = React.useState(false);
@@ -170,6 +182,8 @@ export function ServicesPage() {
   const selectService = React.useCallback(
     async (unit: string) => {
       stopStream();
+      setLogMode('systemd');
+      setActiveFilePath(null);
       setSelectedUnit(unit);
       setDetailLoading(true);
       setLogsLoading(true);
@@ -192,9 +206,13 @@ export function ServicesPage() {
   );
 
   const startLiveStream = () => {
-    if (!selectedUnit) return;
+    if (logMode === 'systemd' && !selectedUnit) return;
+    if (logMode === 'file' && !activeFilePath) return;
     stopStream();
-    const url = apiClient.getVmServiceLogStreamUrl(selectedUnit, 100, activeEnvId);
+    const url =
+      logMode === 'file' && activeFilePath
+        ? apiClient.getVmFileLogStreamUrl(activeFilePath, 100, activeEnvId)
+        : apiClient.getVmServiceLogStreamUrl(selectedUnit!, 100, activeEnvId);
     const es = new EventSource(url);
     esRef.current = es;
     setStreamState('connected');
@@ -226,6 +244,50 @@ export function ServicesPage() {
     es.onerror = () => {
       stopStream();
     };
+  };
+
+  const fetchCustomFileLogs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPath = customFilePath.trim();
+    if (!targetPath) return;
+    stopStream();
+    setLogMode('file');
+    setActiveFilePath(targetPath);
+    setLogsLoading(true);
+    try {
+      const res = await apiClient.getVmFileLogs(targetPath, 200, activeEnvId);
+      setLogs(res.lines);
+    } catch (err) {
+      pushToast({
+        title: `Failed to read ${targetPath}`,
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setLogsLoading(false);
+    }
+  };
+
+  const handleRestartConfirm = async () => {
+    if (!restartTarget) return;
+    setRestarting(true);
+    try {
+      const res = await apiClient.restartVmService(restartTarget, activeEnvId);
+      pushToast({ title: res.message, variant: 'success' });
+      setRestartTarget(null);
+      await loadServices();
+      if (selectedUnit === restartTarget) {
+        await selectService(restartTarget);
+      }
+    } catch (err) {
+      pushToast({
+        title: `Restart failed for ${restartTarget}`,
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setRestarting(false);
+    }
   };
 
   const togglePause = () => {
@@ -311,9 +373,9 @@ export function ServicesPage() {
 
   return (
     <div className="space-y-4">
-      {/* Quick VM / Server Switcher Bar */}
-      {remoteTargets.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+      {/* Quick VM / Server Switcher Bar + Custom Log File Tail */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
+        {remoteTargets.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-medium text-muted-foreground">Target Server / VM:</span>
             {remoteTargets.map((target) => {
@@ -336,8 +398,20 @@ export function ServicesPage() {
               );
             })}
           </div>
-        </div>
-      )}
+        )}
+        <form onSubmit={fetchCustomFileLogs} className="flex items-center gap-1.5">
+          <FileText className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <Input
+            value={customFilePath}
+            onChange={(e) => setCustomFilePath(e.target.value)}
+            placeholder="/var/log/nginx/error.log"
+            className="h-7 w-56 font-mono text-[11px]"
+          />
+          <Button type="submit" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]">
+            Tail File
+          </Button>
+        </form>
+      </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Systemd Services List */}
@@ -464,22 +538,24 @@ export function ServicesPage() {
         </div>
       </Card>
 
-      {/* Right: Service Detail + Live Journalctl Stream */}
+      {/* Right: Service Detail / Custom File + Live Stream */}
       <Card className="lg:col-span-7 flex flex-col overflow-hidden">
-        {!selectedUnit ? (
+        {!(logMode === 'file' ? activeFilePath : selectedUnit) ? (
           <CardContent className="flex min-h-[420px] items-center justify-center p-6">
             <EmptyState
               icon={<Activity className="h-5 w-5" />}
-              title="Select a systemd service"
-              description="Click any service on the left to inspect its PID, memory usage, and stream live journalctl logs over SSH."
+              title="Select a systemd service or tail a log file"
+              description="Click any service on the left to inspect its PID, memory usage, and stream live journalctl logs — or enter an absolute log path above."
             />
           </CardContent>
         ) : (
           <>
             <CardHeader className="border-b border-border pb-3">
               <div className="min-w-0">
-                <CardTitle className="truncate font-mono text-sm">{selectedUnit}</CardTitle>
-                {detail && (
+                <CardTitle className="truncate font-mono text-sm">
+                  {logMode === 'file' ? activeFilePath : selectedUnit}
+                </CardTitle>
+                {logMode === 'systemd' && detail && (
                   <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                     State: {detail.activeState} ({detail.subState}) · PID: {detail.mainPid || 'N/A'}
                     {detail.memoryCurrentBytes != null && ` · Mem: ${formatBytes(detail.memoryCurrentBytes)}`}
@@ -488,6 +564,17 @@ export function ServicesPage() {
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                {logMode === 'systemd' && selectedUnit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRestartTarget(selectedUnit)}
+                    title="Restart systemd service"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" />
+                    Restart
+                  </Button>
+                )}
                 {streamState === 'idle' ? (
                   <Button size="sm" onClick={startLiveStream} disabled={detailLoading}>
                     <Play className="h-3.5 w-3.5" />
@@ -567,6 +654,17 @@ export function ServicesPage() {
         )}
       </Card>
       </div>
+
+      <ConfirmDialog
+        open={restartTarget !== null}
+        onOpenChange={(open) => { if (!open) setRestartTarget(null); }}
+        title={`Restart "${restartTarget ?? ''}"?`}
+        description={`Runs systemctl restart ${restartTarget ?? ''} on ${activeEnv.name} and records an audit entry.`}
+        confirmLabel="Restart Service"
+        variant="destructive"
+        loading={restarting}
+        onConfirm={handleRestartConfirm}
+      />
     </div>
   );
 }

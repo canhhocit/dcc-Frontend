@@ -33,18 +33,20 @@ import {
 } from '@/lib/utils';
 import type {
   DockerStatus,
+  EnvironmentSummaryDto,
   IntegrationStatus,
   SystemOverview,
 } from '@/types/api';
 
 export function OverviewPage() {
   const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
-  const { activeEnvId } = useEnvironment();
+  const { activeEnvId, activeEnv } = useEnvironment();
   const maxPoints = settings?.metricsHistorySize ?? 60;
 
   const [overview, setOverview] = React.useState<SystemOverview | null>(null);
   const [docker, setDocker] = React.useState<DockerStatus | null>(null);
   const [integrations, setIntegrations] = React.useState<IntegrationStatus[]>([]);
+  const [envSummary, setEnvSummary] = React.useState<EnvironmentSummaryDto | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
 
@@ -91,8 +93,20 @@ export function OverviewPage() {
       setIntegrations(integrationsRes.value);
     }
 
+    const hasCustomChecks =
+      activeEnv.type === 'SSH_LINUX' &&
+      ((activeEnv.pinnedServices?.length ?? 0) > 0 || Boolean(activeEnv.healthCheckUrl));
+    if (hasCustomChecks) {
+      apiClient
+        .getEnvironmentSummary(activeEnvId)
+        .then(setEnvSummary)
+        .catch(() => setEnvSummary(null));
+    } else {
+      setEnvSummary(null);
+    }
+
     setLoading(false);
-  }, [activeEnvId, maxPoints, seedHistory, setDockerStatus, setHostname]);
+  }, [activeEnv, activeEnvId, maxPoints, seedHistory, setDockerStatus, setHostname]);
 
   React.useEffect(() => {
     setLoading(true);
@@ -588,6 +602,62 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {envSummary && (envSummary.pinnedServices.length > 0 || envSummary.healthChecked) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Server className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Customized Checks · {activeEnv.name}
+            </CardTitle>
+            <Link to="/services" className="text-[11px] font-medium text-primary hover:underline">
+              Open VM Services & Logs
+            </Link>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {envSummary.pinnedServices.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {envSummary.pinnedServices.map((svc) => (
+                  <div
+                    key={svc.unit}
+                    className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-xs font-medium text-foreground">
+                        {svc.unit}
+                      </p>
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        PID: {svc.mainPid || 'N/A'}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        svc.activeState === 'active'
+                          ? 'success'
+                          : svc.activeState === 'failed'
+                            ? 'destructive'
+                            : 'muted'
+                      }
+                    >
+                      {svc.activeState}/{svc.subState}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+            {envSummary.healthChecked && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-elevated/40 px-3 py-2 text-xs">
+                <span className="font-mono text-[11px] text-muted-foreground truncate">
+                  Health URL: {envSummary.healthCheckUrl}
+                </span>
+                <Badge variant={envSummary.healthHealthy ? 'success' : 'destructive'}>
+                  HTTP {envSummary.healthStatusCode ?? 'ERR'} ({envSummary.healthLatencyMs} ms)
+                </Badge>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
