@@ -4,12 +4,11 @@ import { EnvironmentProvider } from '@/contexts/EnvironmentContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ArgoCdPage } from '@/pages/ArgoCdPage';
 import { CicdPage } from '@/pages/CicdPage';
+import { DockerPage } from '@/pages/DockerPage';
 import { ServersPage } from '@/pages/ServersPage';
 import { ServicesPage } from '@/pages/ServicesPage';
 import { AppShell } from '@/components/layout/AppShell';
 import { OverviewPage } from '@/pages/OverviewPage';
-import { ContainersPage } from '@/pages/ContainersPage';
-import { ImagesPage } from '@/pages/ImagesPage';
 import { LogsPage } from '@/pages/LogsPage';
 import { AuditPage } from '@/pages/AuditPage';
 import { SettingsPage } from '@/pages/SettingsPage';
@@ -23,8 +22,9 @@ export function AppRoutes() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/cicd" element={<CicdPage />} />
         <Route path="/argocd" element={<ArgoCdPage />} />
-        <Route path="/containers" element={<ContainersPage />} />
-        <Route path="/images" element={<ImagesPage />} />
+        <Route path="/docker" element={<DockerPage />} />
+        <Route path="/containers" element={<Navigate to="/docker?tab=containers" replace />} />
+        <Route path="/images" element={<Navigate to="/docker?tab=images" replace />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/settings" element={<SettingsPage />} />

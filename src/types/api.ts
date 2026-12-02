@@ -158,6 +158,21 @@ export interface ImageRemoveResult {
   message: string;
 }
 
+export interface DockerVolumeDto {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  scope: string;
+}
+
+export interface DockerHubImageDto {
+  name: string;
+  description: string;
+  starCount: number;
+  official: boolean;
+  automated: boolean;
+}
+
 // 4. Centralized Log Viewer
 export type LogStreamType = 'stdout' | 'stderr' | 'unknown';
 

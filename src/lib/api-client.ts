@@ -17,8 +17,10 @@ import type {
   DeployMonitorStatusDto,
   DeployMonitorUpsertRequest,
   DiscoveredVmDto,
+  DockerHubImageDto,
   DockerImage,
   DockerStatus,
+  DockerVolumeDto,
   EnvironmentDeleteResult,
   EnvironmentDto,
   EnvironmentSummaryDto,
@@ -246,6 +248,15 @@ export const apiClient = {
       method: 'DELETE',
       query: { force, envId },
     }),
+  getVolumes: (envId = 'local') =>
+    request<DockerVolumeDto[]>('/api/v1/docker/volumes', { query: { envId } }),
+  removeVolume: (name: string, envId = 'local') =>
+    request<{ volumeName: string; removed: boolean; message: string }>(
+      `/api/v1/docker/volumes/${encodeURIComponent(name)}`,
+      { method: 'DELETE', query: { envId } },
+    ),
+  searchDockerHub: (q: string, envId = 'local') =>
+    request<DockerHubImageDto[]>('/api/v1/docker/hub/search', { query: { q, envId } }),
 
   // Logs
   getContainerLogs: (id: string, tail = 200, timestamps = true, envId = 'local') =>

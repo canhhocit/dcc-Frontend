@@ -1,12 +1,10 @@
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
-  ClipboardList,
   Container,
   Cpu,
   GitBranch,
   GitMerge,
-  Layers,
   ScrollText,
   Server,
   Settings,
@@ -21,10 +19,8 @@ const NAV_ITEMS = [
   { to: '/services', label: 'VM Services', icon: Cpu, end: false },
   { to: '/cicd', label: 'CI/CD & Deploy', icon: GitBranch, end: false },
   { to: '/argocd', label: 'ArgoCD', icon: GitMerge, end: false },
-  { to: '/containers', label: 'Containers', icon: Container, end: false },
-  { to: '/images', label: 'Images', icon: Layers, end: false },
+  { to: '/docker', label: 'Docker', icon: Container, end: false },
   { to: '/logs', label: 'Logs', icon: ScrollText, end: false },
-  { to: '/audit', label: 'Audit History', icon: ClipboardList, end: false },
   { to: '/settings', label: 'Settings', icon: Settings, end: false },
 ] as const;
 
@@ -49,11 +45,9 @@ export function Sidebar() {
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const badgeCount =
-            item.to === '/containers' && dockerStatus?.available
+            item.to === '/docker' && dockerStatus?.available
               ? dockerStatus.containersRunning
-              : item.to === '/images' && dockerStatus?.available
-                ? dockerStatus.imagesCount
-                : null;
+              : null;
 
           return (
             <NavLink
