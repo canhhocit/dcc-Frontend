@@ -318,6 +318,20 @@ export interface DiscoveredVmDto {
   existingEnvId: string | null;
 }
 
+export interface VmTelemetryDto {
+  name: string;
+  state: string;
+  pid: string | null;
+  vcpus: number | null;
+  rssBytes: number | null;
+  rssPercent: number | null;
+  currentMemoryBytes: number | null;
+  maxMemoryBytes: number | null;
+  cpuPercent: number | null;
+  startedAt: string | null;
+  linkedEnvId: string | null;
+}
+
 export interface ImportDiscoveredVmRequest {
   name: string;
   host: string;

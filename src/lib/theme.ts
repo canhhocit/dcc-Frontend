@@ -11,7 +11,7 @@ export function getStoredTheme(): ThemePreference {
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'light';
 }
 
 export function persistThemeLocally(theme: ThemePreference): void {
@@ -27,7 +27,7 @@ export function resolveTheme(theme: ThemePreference): 'dark' | 'light' {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   }
-  return 'dark';
+  return 'light';
 }
 
 export function applyThemeToDocument(theme: ThemePreference): 'dark' | 'light' {

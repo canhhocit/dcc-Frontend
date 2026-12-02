@@ -49,6 +49,7 @@ import type {
   EnvironmentSummaryDto,
   EnvironmentTestResultDto,
   SshAuthType,
+  VmTelemetryDto,
 } from '@/types/api';
 
 const AUTH_LABELS: Record<SshAuthType, string> = {
@@ -83,6 +84,12 @@ function formatDurationMs(durationMs: number | null | undefined): string {
   const min = Math.floor(sec / 60);
   const rem = sec % 60;
   return `${min}m ${rem}s`;
+}
+
+function formatGiB(bytes: number | null | undefined, decimals = 2): string {
+  if (bytes == null || bytes <= 0) return '—';
+  const gib = bytes / (1024 * 1024 * 1024);
+  return `${gib.toFixed(decimals)} GiB`;
 }
 
 function buildResultVariant(
@@ -155,9 +162,11 @@ export function ServersPage() {
   const [checkingMonitorIds, setCheckingMonitorIds] = React.useState<Record<string, boolean>>({});
   const [checkingEnvId, setCheckingEnvId] = React.useState<string | null>(null);
 
-  // Auto-discovered VMs per host ID
+  // Auto-discovered VMs & live hypervisor telemetry per host ID
   const [discoveringId, setDiscoveringId] = React.useState<string | null>(null);
   const [discoveredByHost, setDiscoveredByHost] = React.useState<Record<string, DiscoveredVmDto[]>>({});
+  const [vmTelemetryByHost, setVmTelemetryByHost] = React.useState<Record<string, VmTelemetryDto[]>>({});
+  const [loadingTelemetryId, setLoadingTelemetryId] = React.useState<string | null>(null);
   const [vmIpOverrides, setVmIpOverrides] = React.useState<Record<string, string>>({});
   const [importingVmKey, setImportingVmKey] = React.useState<string | null>(null);
 
@@ -423,6 +432,27 @@ export function ServersPage() {
     );
   }
 
+  const handleLoadVmTelemetry = async (host: EnvironmentDto) => {
+    setLoadingTelemetryId(host.id);
+    try {
+      const list = await apiClient.getVmTelemetry(host.id);
+      setVmTelemetryByHost((prev) => ({ ...prev, [host.id]: list }));
+      if (list.length === 0) {
+        pushToast({
+          title: `No KVM/libvirt VMs found on ${host.name}`,
+        });
+      }
+    } catch (err) {
+      pushToast({
+        title: `Failed to load VM telemetry on ${host.name}`,
+        description: err instanceof Error ? err.message : 'SSH command failed',
+        variant: 'error',
+      });
+    } finally {
+      setLoadingTelemetryId(null);
+    }
+  };
+
   const renderServerActions = (server: EnvironmentDto, allowDiscover: boolean) => {
     const isActive = activeEnvId === server.id;
     const isTesting = testingId === server.id;
@@ -456,20 +486,36 @@ export function ServersPage() {
         </Button>
 
         {allowDiscover && (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={isDiscovering}
-            onClick={() => void handleDiscoverVms(server)}
-            title="Auto-detect KVM / LXC / Proxmox VMs inside this host"
-          >
-            {isDiscovering ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {t('servers.discover')}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loadingTelemetryId === server.id}
+              onClick={() => void handleLoadVmTelemetry(server)}
+              title="Inspect live vCPU, RAM (RSS/Max), CPU %, and uptime of all VMs on this host"
+            >
+              {loadingTelemetryId === server.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              VM Telemetry
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isDiscovering}
+              onClick={() => void handleDiscoverVms(server)}
+              title="Auto-detect KVM / LXC / Proxmox VMs inside this host"
+            >
+              {isDiscovering ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {t('servers.discover')}
+            </Button>
+          </>
         )}
 
         <Button
@@ -785,6 +831,103 @@ export function ServersPage() {
                       </div>
                     )}
 
+                    {/* Live VM Hypervisor Telemetry Table */}
+                    {vmTelemetryByHost[host.id] && vmTelemetryByHost[host.id].length > 0 && (
+                      <div className="rounded-lg border border-border bg-surface-elevated/40 overflow-hidden">
+                        <div className="flex items-center justify-between border-b border-border px-3.5 py-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            VM Telemetry ({vmTelemetryByHost[host.id].length})
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={() =>
+                              setVmTelemetryByHost((prev) => {
+                                const next = { ...prev };
+                                delete next[host.id];
+                                return next;
+                              })
+                            }
+                          >
+                            {lang === 'vi' ? 'Ẩn' : 'Hide'}
+                          </Button>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-border bg-muted/40 text-[11px] font-medium text-muted-foreground">
+                                <th className="px-3.5 py-2">VM</th>
+                                <th className="px-3.5 py-2">PID</th>
+                                <th className="px-3.5 py-2 text-right">vCPU</th>
+                                <th className="px-3.5 py-2 text-right">
+                                  {lang === 'vi' ? 'RAM thực tế (RSS)' : 'RAM (RSS)'}
+                                </th>
+                                <th className="px-3.5 py-2 text-right">
+                                  {lang === 'vi' ? 'RAM cấp phát (Max)' : 'Allocated (Max)'}
+                                </th>
+                                <th className="px-3.5 py-2 text-right">CPU</th>
+                                <th className="px-3.5 py-2 text-right">
+                                  {lang === 'vi' ? 'Thời điểm bật' : 'Started'}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/70">
+                              {vmTelemetryByHost[host.id].map((vm) => {
+                                const linkedVm = vm.linkedEnvId
+                                  ? environments.find((e) => e.id === vm.linkedEnvId)
+                                  : undefined;
+                                return (
+                                  <tr key={vm.name} className="hover:bg-accent/30">
+                                    <td className="px-3.5 py-2 font-mono font-medium text-foreground">
+                                      {linkedVm ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSwitch(linkedVm, '/')}
+                                          className="text-primary hover:underline"
+                                          title="Open Overview for this VM"
+                                        >
+                                          {vm.name}
+                                        </button>
+                                      ) : (
+                                        <span>{vm.name}</span>
+                                      )}
+                                    </td>
+                                    <td className="px-3.5 py-2 font-mono text-muted-foreground">
+                                      {vm.pid ?? '—'}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono tabular-nums text-foreground">
+                                      {vm.vcpus ?? '—'}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono tabular-nums">
+                                      <span className="text-primary">{formatGiB(vm.rssBytes)}</span>
+                                      {vm.rssPercent != null && (
+                                        <span className="ml-1 text-muted-foreground">({vm.rssPercent.toFixed(1)}%)</span>
+                                      )}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono tabular-nums">
+                                      <span className="text-foreground">{formatGiB(vm.currentMemoryBytes, 0)}</span>
+                                      {vm.maxMemoryBytes != null && (
+                                        <span className="ml-1 text-muted-foreground">
+                                          ({formatGiB(vm.maxMemoryBytes, 0)})
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono tabular-nums text-primary">
+                                      {vm.cpuPercent != null ? `${vm.cpuPercent.toFixed(1)}%` : '—'}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono text-muted-foreground">
+                                      {vm.startedAt ?? '—'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Nested VMs under this Jump Host */}
                     {childVms.length > 0 && (() => {
                       const isVmsCollapsed = Boolean(collapsedHosts[host.id]);
@@ -1033,15 +1176,26 @@ export function ServersPage() {
 
                                 {/* Footer Actions */}
                                 <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-border/60">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 px-2 text-xs"
-                                    onClick={() => handleSwitch(vm, '/services')}
-                                  >
-                                    <Cpu className="h-3.5 w-3.5 mr-1" />
-                                    {t('servers.servicesLogs')}
-                                  </Button>
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs"
+                                      onClick={() => handleSwitch(vm, '/')}
+                                    >
+                                      <Activity className="h-3.5 w-3.5 mr-1" />
+                                      Overview
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 px-2 text-xs"
+                                      onClick={() => handleSwitch(vm, '/services')}
+                                    >
+                                      <Cpu className="h-3.5 w-3.5 mr-1" />
+                                      {t('servers.servicesLogs')}
+                                    </Button>
+                                  </div>
                                   <div className="flex items-center gap-1">
                                     <Button
                                       variant="ghost"

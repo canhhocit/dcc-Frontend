@@ -54,6 +54,7 @@ import type {
   VmLogsResponse,
   VmServiceDetailDto,
   VmServiceDto,
+  VmTelemetryDto,
 } from '@/types/api';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
@@ -236,6 +237,8 @@ export const apiClient = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  getVmTelemetry: (hostEnvId: string) =>
+    request<VmTelemetryDto[]>(`/api/v1/environments/${encodeURIComponent(hostEnvId)}/vm-telemetry`),
   getEnvironmentSummary: (envId: string) =>
     request<EnvironmentSummaryDto>(`/api/v1/environments/${encodeURIComponent(envId)}/summary`),
 
