@@ -55,13 +55,9 @@ pipeline {
                         tar -C dist -czf dist.tar.gz .
                         scp -i ${SSH_KEY} -P ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new dist.tar.gz ${SSH_USER}@${DEPLOY_HOST}:/tmp/dcc-dist.tar.gz
                         ssh ${SSH_OPTS} ${SSH_USER}@${DEPLOY_HOST} "
-                            mkdir -p ${WEB_ROOT}_new &&
-                            tar -xzf /tmp/dcc-dist.tar.gz -C ${WEB_ROOT}_new &&
-                            rm -f /tmp/dcc-dist.tar.gz &&
-                            rm -rf ${WEB_ROOT}_old &&
-                            ([ -d ${WEB_ROOT} ] && mv ${WEB_ROOT} ${WEB_ROOT}_old || true) &&
-                            mv ${WEB_ROOT}_new ${WEB_ROOT} &&
-                            rm -rf ${WEB_ROOT}_old
+                            rm -rf ${WEB_ROOT}/* &&
+                            tar -xzf /tmp/dcc-dist.tar.gz -C ${WEB_ROOT} &&
+                            rm -f /tmp/dcc-dist.tar.gz
                         "
                     '''
                 }
