@@ -41,6 +41,22 @@ export function LoginPage() {
     }
   };
 
+  const handleDemoLogin = async () => {
+    setMode('login');
+    setUsername('admin');
+    setPassword('admin123');
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login('admin', 'admin123');
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo login failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <div className="w-full max-w-md space-y-4">
@@ -160,6 +176,18 @@ export function LoginPage() {
                 )}
                 {mode === 'login' ? t('auth.loginBtn') : t('auth.registerBtn')}
               </Button>
+
+              {mode === 'login' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full text-xs"
+                  disabled={submitting}
+                  onClick={() => void handleDemoLogin()}
+                >
+                  {t('auth.demoBtn')}
+                </Button>
+              )}
             </form>
           </CardContent>
         </Card>

@@ -196,6 +196,7 @@ const TRANSLATIONS = {
     'auth.password': 'Password',
     'auth.loginBtn': 'Sign In',
     'auth.registerBtn': 'Create Account',
+    'auth.demoBtn': 'Quick Demo Login (admin / admin123)',
     'auth.logout': 'Sign out',
   },
   vi: {
@@ -389,6 +390,7 @@ const TRANSLATIONS = {
     'auth.password': 'Mật khẩu',
     'auth.loginBtn': 'Đăng nhập',
     'auth.registerBtn': 'Tạo tài khoản',
+    'auth.demoBtn': 'Đăng nhập nhanh tài khoản mẫu (admin / admin123)',
     'auth.logout': 'Đăng xuất',
   },
 } as const;
