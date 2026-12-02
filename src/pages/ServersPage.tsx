@@ -92,6 +92,37 @@ function formatGiB(bytes: number | null | undefined, decimals = 2): string {
   return `${gib.toFixed(decimals)} GiB`;
 }
 
+const MONTH_MAP: Record<string, string> = {
+  jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+  jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+};
+
+function formatStartedAtVn(raw: string | null | undefined): string {
+  if (!raw) return '—';
+  const match = raw.trim().match(/^([A-Za-z]{3})\s+(\d{1,2})\s+(\d{2}:\d{2})$/);
+  if (!match) return raw;
+  const month = MONTH_MAP[match[1].toLowerCase()];
+  if (!month) return raw;
+  const day = match[2].padStart(2, '0');
+  return `${day}/${month} ${match[3]}`;
+}
+
+function formatBuildTimeVn(ts: number | null | undefined): string {
+  if (!ts) return '—';
+  try {
+    return new Intl.DateTimeFormat('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Ho_Chi_Minh',
+    }).format(new Date(ts));
+  } catch {
+    return formatRelativeTime(ts);
+  }
+}
+
 function buildResultVariant(
   status: DeployMonitorStatusDto,
 ): 'success' | 'destructive' | 'warning' | 'muted' {
@@ -437,6 +468,13 @@ export function ServersPage() {
     try {
       const list = await apiClient.getVmTelemetry(host.id);
       setVmTelemetryByHost((prev) => ({ ...prev, [host.id]: list }));
+      // Auto-check linked deploy monitors so Last Build column populates
+      const linkedMonitorIds = list
+        .flatMap((vm) => (vm.linkedEnvId ? monitorsByEnvId.get(vm.linkedEnvId) ?? [] : []))
+        .map((m) => m.id);
+      if (linkedMonitorIds.length > 0) {
+        void Promise.all(linkedMonitorIds.map((id) => checkSingleMonitor(id)));
+      }
       if (list.length === 0) {
         pushToast({
           title: `No KVM/libvirt VMs found on ${host.name}`,
@@ -870,6 +908,9 @@ export function ServersPage() {
                                 <th className="px-3.5 py-2 text-right">
                                   {lang === 'vi' ? 'Thời điểm bật' : 'Started'}
                                 </th>
+                                <th className="px-3.5 py-2 text-right">
+                                  {lang === 'vi' ? 'Lần build cuối' : 'Last Build'}
+                                </th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-border/70">
@@ -877,6 +918,12 @@ export function ServersPage() {
                                 const linkedVm = vm.linkedEnvId
                                   ? environments.find((e) => e.id === vm.linkedEnvId)
                                   : undefined;
+                                const vmMonitors = vm.linkedEnvId
+                                  ? monitorsByEnvId.get(vm.linkedEnvId) ?? []
+                                  : [];
+                                const firstMon = vmMonitors[0];
+                                const monStatus = firstMon ? monitorStatuses[firstMon.id] : undefined;
+                                const isCheckingMon = firstMon ? Boolean(checkingMonitorIds[firstMon.id]) : false;
                                 return (
                                   <tr key={vm.name} className="hover:bg-accent/30">
                                     <td className="px-3.5 py-2 font-mono font-medium text-foreground">
@@ -890,7 +937,12 @@ export function ServersPage() {
                                           {vm.name}
                                         </button>
                                       ) : (
-                                        <span>{vm.name}</span>
+                                        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                                          <span>{vm.name}</span>
+                                          <span className="rounded bg-muted px-1 py-0.5 font-sans text-[9px] font-normal">
+                                            {lang === 'vi' ? 'Chưa gắn' : 'Unlinked'}
+                                          </span>
+                                        </span>
                                       )}
                                     </td>
                                     <td className="px-3.5 py-2 font-mono text-muted-foreground">
@@ -917,7 +969,38 @@ export function ServersPage() {
                                       {vm.cpuPercent != null ? `${vm.cpuPercent.toFixed(1)}%` : '—'}
                                     </td>
                                     <td className="px-3.5 py-2 text-right font-mono text-muted-foreground">
-                                      {vm.startedAt ?? '—'}
+                                      {formatStartedAtVn(vm.startedAt)}
+                                    </td>
+                                    <td className="px-3.5 py-2 text-right font-mono text-xs">
+                                      {!firstMon ? (
+                                        <span className="text-muted-foreground">—</span>
+                                      ) : monStatus ? (
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <Badge variant={buildResultVariant(monStatus)} className="text-[10px]">
+                                            {monStatus.lastBuildNumber ? `#${monStatus.lastBuildNumber}` : ''}{' '}
+                                            {monStatus.lastBuildBuilding ? 'BUILDING' : (monStatus.lastBuildResult ?? '—')}
+                                          </Badge>
+                                          <span className="text-[11px] text-muted-foreground">
+                                            {formatBuildTimeVn(monStatus.lastBuildTimestamp)}
+                                          </span>
+                                        </span>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-6 px-2 text-[11px]"
+                                          disabled={isCheckingMon}
+                                          onClick={() => void checkSingleMonitor(firstMon.id)}
+                                        >
+                                          {isCheckingMon ? (
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                          ) : (
+                                            <RefreshCw className="h-3 w-3" />
+                                          )}
+                                          Check
+                                        </Button>
+                                      )}
                                     </td>
                                   </tr>
                                 );
