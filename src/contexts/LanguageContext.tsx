@@ -39,6 +39,7 @@ const TRANSLATIONS = {
 
     // Common Actions
     'common.refresh': 'Refresh',
+    'common.refreshCurrentPage': 'Refresh status and current page data',
     'common.search': 'Search',
     'common.save': 'Save',
     'common.cancel': 'Cancel',
@@ -233,6 +234,7 @@ const TRANSLATIONS = {
 
     // Common Actions
     'common.refresh': 'Làm mới',
+    'common.refreshCurrentPage': 'Làm mới trạng thái và dữ liệu trang hiện tại',
     'common.search': 'Tìm kiếm',
     'common.save': 'Lưu',
     'common.cancel': 'Hủy',

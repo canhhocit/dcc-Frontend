@@ -111,8 +111,8 @@ export function TopBar() {
           size="icon-sm"
           onClick={() => void triggerGlobalRefresh()}
           disabled={isRefreshing}
-          aria-label="Refresh status and active view"
-          title="Refresh"
+          aria-label={t('common.refreshCurrentPage')}
+          title={t('common.refreshCurrentPage')}
         >
           <RefreshCw
             className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')}

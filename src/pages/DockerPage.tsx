@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
+import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -83,6 +84,7 @@ export function DockerPage() {
 }
 
 function VolumesTab() {
+  const { refreshTick } = useAppStatus();
   const { activeEnvId } = useEnvironment();
   const { pushToast } = useToast();
   const [volumes, setVolumes] = React.useState<DockerVolumeDto[]>([]);
@@ -109,7 +111,7 @@ function VolumesTab() {
 
   React.useEffect(() => {
     void loadVolumes();
-  }, [loadVolumes]);
+  }, [loadVolumes, refreshTick]);
 
   const handleRemove = async () => {
     if (!removeTarget) return;
@@ -206,16 +208,16 @@ function VolumesTab() {
 }
 
 function DockerHubTab() {
+  const { refreshTick } = useAppStatus();
   const { activeEnvId } = useEnvironment();
   const { pushToast } = useToast();
   const [query, setQuery] = React.useState('');
   const [searching, setSearching] = React.useState(false);
   const [results, setResults] = React.useState<DockerHubImageDto[]>([]);
   const [pullingName, setPullingName] = React.useState<string | null>(null);
+  const hasSearched = React.useRef(false);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = query.trim();
+  const searchImages = React.useCallback(async (q: string) => {
     if (!q) return;
     setSearching(true);
     try {
@@ -230,7 +232,24 @@ function DockerHubTab() {
     } finally {
       setSearching(false);
     }
+  }, [activeEnvId, pushToast]);
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = query.trim();
+    if (!q) return;
+    hasSearched.current = true;
+    await searchImages(q);
   };
+
+  const previousRefreshTick = React.useRef(refreshTick);
+  React.useEffect(() => {
+    if (previousRefreshTick.current === refreshTick) return;
+    previousRefreshTick.current = refreshTick;
+    if (hasSearched.current && query.trim()) {
+      void searchImages(query.trim());
+    }
+  }, [query, refreshTick, searchImages]);
 
   const handlePull = async (name: string) => {
     setPullingName(name);

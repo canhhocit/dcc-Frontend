@@ -128,8 +128,9 @@ describe('OverviewPage', () => {
     expect(screen.getByText('AMD Ryzen 9 7950X')).toBeInTheDocument();
     expect(screen.getByText('Local Disk (C:)')).toBeInTheDocument();
 
-    // Non-blocking Docker offline notice is displayed
-    expect(screen.getByText(/Docker Engine offline/i)).toBeInTheDocument();
+    // Docker diagnostics stay in the Docker summary instead of a separate warning banner.
+    expect(screen.queryByText(/Docker Engine offline/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Configure Docker CLI path')).toBeInTheDocument();
     expect(screen.getByText('Jenkins CI')).toBeInTheDocument();
   });
 });

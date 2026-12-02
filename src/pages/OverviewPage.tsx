@@ -22,7 +22,6 @@ import { SparklineChart } from '@/components/charts/SparklineChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DockerOfflineBanner } from '@/components/common/DockerOfflineBanner';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import {
@@ -284,11 +283,6 @@ export function OverviewPage() {
           </span>
         )}
       </div>
-
-      {/* Non-blocking Docker offline alert */}
-      {docker && !docker.available && (
-        <DockerOfflineBanner compact message={docker.message} onRetry={() => void loadData()} />
-      )}
 
       {/* KPI Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
