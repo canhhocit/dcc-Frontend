@@ -44,13 +44,17 @@ pipeline {
 
         stage('Deploy Static Bundle') {
             steps {
-                sshagent(credentials: ["${SSH_CRED_ID}"]) {
+                withCredentials([sshUserPrivateKey(
+                    credentialsId: "${SSH_CRED_ID}",
+                    keyFileVariable: 'SSH_KEY',
+                    usernameVariable: 'SSH_USER'
+                )]) {
                     sh '''
                         set -e
-                        SSH_OPTS="-p ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new"
+                        SSH_OPTS="-i ${SSH_KEY} -p ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new"
                         tar -C dist -czf dist.tar.gz .
-                        scp -P ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new dist.tar.gz ${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/dcc-dist.tar.gz
-                        ssh ${SSH_OPTS} ${DEPLOY_USER}@${DEPLOY_HOST} "
+                        scp -i ${SSH_KEY} -P ${DEPLOY_PORT} -o StrictHostKeyChecking=accept-new dist.tar.gz ${SSH_USER}@${DEPLOY_HOST}:/tmp/dcc-dist.tar.gz
+                        ssh ${SSH_OPTS} ${SSH_USER}@${DEPLOY_HOST} "
                             mkdir -p ${WEB_ROOT}_new &&
                             tar -xzf /tmp/dcc-dist.tar.gz -C ${WEB_ROOT}_new &&
                             rm -f /tmp/dcc-dist.tar.gz &&
