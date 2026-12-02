@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,6 +105,48 @@ describe('CloudAppsPage', () => {
     expect(screen.getByText('BUILDING')).toBeInTheDocument();
   });
 
+  it('filters resources by clickable layer summary cards', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByText('Marketing Site');
+    const frontendSummary = screen.getByRole('button', { name: 'Filter by service group: FE · Frontend' });
+    await user.click(frontendSummary);
+
+    expect(screen.getByText('Marketing Site')).toBeInTheDocument();
+    expect(screen.queryByText('Public API')).not.toBeInTheDocument();
+    expect(screen.queryByText('Application DB')).not.toBeInTheDocument();
+    expect(frontendSummary).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(frontendSummary);
+    expect(screen.getByText('Public API')).toBeInTheDocument();
+    expect(frontendSummary).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('filters resources by provider and status', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Marketing Site');
+
+    await user.click(screen.getByRole('button', { name: 'RENDER' }));
+    expect(screen.getByText('Public API')).toBeInTheDocument();
+    expect(screen.queryByText('Marketing Site')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Building' }));
+    expect(screen.getByText('Public API')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Failed / Offline' }));
+    expect(screen.queryByText('Public API')).not.toBeInTheDocument();
+  });
+
+  it('keeps connection deletion controls out of resource cards', async () => {
+    renderPage();
+    await screen.findByText('Marketing Site');
+
+    const resourceCard = screen.getAllByTestId('resource-card')[0];
+    expect(within(resourceCard).queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Production Vercel' })).toBeInTheDocument();
+  });
+
   it('tests and saves a new cloud connection', async () => {
     const user = userEvent.setup();
     const created: CloudConnectionDto = { ...connection, id: 'cloud-new', name: 'New Vercel' };
@@ -139,8 +181,7 @@ describe('CloudAppsPage', () => {
     });
     renderPage();
 
-    const deleteButtons = await screen.findAllByRole('button', { name: 'Delete Production Vercel' });
-    await user.click(deleteButtons[0]);
+    await user.click(await screen.findByRole('button', { name: 'Delete Production Vercel' }));
     expect(screen.getByText('Delete cloud connection?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Delete$/i }));
     await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith(connection.id));

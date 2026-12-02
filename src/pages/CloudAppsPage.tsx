@@ -34,6 +34,7 @@ import type {
 } from '@/types/api';
 
 type LayerFilter = 'ALL' | CloudLayer;
+type StatusFilter = 'ALL' | 'HEALTHY' | 'BUILDING' | 'FAILED';
 type ConfirmAction =
   | { kind: 'delete'; connection: CloudConnectionDto }
   | { kind: 'redeploy'; resource: CloudResourceDto }
@@ -102,6 +103,14 @@ function displayTime(value: string | null, language: string): string {
   }).format(date);
 }
 
+function hasActiveDeployment(resources: CloudResourceDto[]): boolean {
+  return resources.some((resource) =>
+    ['BUILDING', 'DEPLOYING', 'DEPLOY_IN_PROGRESS'].includes(
+      resource.status.toUpperCase().replace(/[\s-]/g, '_'),
+    ),
+  );
+}
+
 export function CloudAppsPage() {
   const { t, lang } = useLanguage();
   const { pushToast } = useToast();
@@ -109,7 +118,10 @@ export function CloudAppsPage() {
   const [resources, setResources] = React.useState<CloudResourceDto[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [layerFilter, setLayerFilter] = React.useState<LayerFilter>('ALL');
+  const [providerFilter, setProviderFilter] = React.useState<CloudProvider | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>('ALL');
   const [search, setSearch] = React.useState('');
+  const [autoRefresh, setAutoRefresh] = React.useState(false);
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<CloudConnectionDto | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -128,8 +140,11 @@ export function CloudAppsPage() {
     apiToken: '',
     healthCheckUrl: '',
   });
+  const refreshInFlight = React.useRef(false);
 
   const refreshAll = React.useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     setLoading(true);
     try {
       const [nextConnections, nextResources] = await Promise.all([
@@ -145,6 +160,7 @@ export function CloudAppsPage() {
         variant: 'error',
       });
     } finally {
+      refreshInFlight.current = false;
       setLoading(false);
     }
   }, [pushToast, t]);
@@ -153,10 +169,22 @@ export function CloudAppsPage() {
     void refreshAll();
   }, [refreshAll]);
 
+  React.useEffect(() => {
+    if (!autoRefresh || !hasActiveDeployment(resources)) return undefined;
+    const timer = window.setInterval(() => void refreshAll(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, refreshAll, resources]);
+
   const visibleResources = React.useMemo(() => {
     const query = search.trim().toLowerCase();
     return resources.filter((resource) => {
       const matchesLayer = layerFilter === 'ALL' || resource.layer === layerFilter;
+      const matchesProvider = providerFilter === 'ALL' || resource.provider === providerFilter;
+      const kind = statusKind(resource.status);
+      const matchesStatus = statusFilter === 'ALL'
+        || (statusFilter === 'HEALTHY' && kind === 'healthy')
+        || (statusFilter === 'BUILDING' && kind === 'building')
+        || (statusFilter === 'FAILED' && kind === 'failed');
       const matchesSearch = !query || [
         resource.name,
         resource.connectionName,
@@ -164,9 +192,9 @@ export function CloudAppsPage() {
         resource.branch ?? '',
         resource.region ?? '',
       ].some((value) => value.toLowerCase().includes(query));
-      return matchesLayer && matchesSearch;
+      return matchesLayer && matchesProvider && matchesStatus && matchesSearch;
     });
-  }, [layerFilter, resources, search]);
+  }, [layerFilter, providerFilter, resources, search, statusFilter]);
 
   const openAdd = () => {
     setEditing(null);
@@ -211,6 +239,7 @@ export function CloudAppsPage() {
       provider,
       layer: DEFAULT_LAYERS[provider],
       baseUrl: DEFAULT_URLS[provider],
+      projectRef: provider === 'VERCEL' || provider === 'SUPABASE' ? current.projectRef : '',
     }));
     setTestResult(null);
   };
@@ -358,6 +387,15 @@ export function CloudAppsPage() {
           <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">{t('cloud.subtitle')}</p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant={autoRefresh ? 'secondary' : 'outline'}
+            size="sm"
+            aria-pressed={autoRefresh}
+            onClick={() => setAutoRefresh((enabled) => !enabled)}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${autoRefresh && hasActiveDeployment(resources) ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {t('cloud.autoRefresh')}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void refreshAll()} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             {t('cloud.refreshAll')}
@@ -375,27 +413,35 @@ export function CloudAppsPage() {
           const metrics = summary(layer);
           const layerName = t(layer === 'FE' ? 'cloud.fe' : layer === 'BE' ? 'cloud.be' : 'cloud.db');
           return (
-            <Card key={layer}>
-              <CardContent className="p-3.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                      <Icon className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">{layer} · {layerName}</p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {metrics.connections} {t('cloud.connections')} · {metrics.resources} {t('cloud.resources')}
-                      </p>
+            <Card key={layer} className={`transition-colors ${layerFilter === layer ? 'border-primary ring-1 ring-primary/30' : ''}`}>
+              <CardContent className="p-0">
+                <button
+                  type="button"
+                  className="w-full rounded-lg p-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-pressed={layerFilter === layer}
+                  aria-label={`${t('cloud.filterLayer')}: ${layer} · ${layerName}`}
+                  onClick={() => setLayerFilter((selected) => selected === layer ? 'ALL' : layer)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">{layer} · {layerName}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {metrics.connections} {t('cloud.connections')} · {metrics.resources} {t('cloud.resources')}
+                        </p>
+                      </div>
                     </div>
+                    <Badge variant="outline">{layer}</Badge>
                   </div>
-                  <Badge variant="outline">{layer}</Badge>
-                </div>
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
-                  <Metric label={t('cloud.healthy')} value={metrics.healthy} tone="text-emerald-500" />
-                  <Metric label={t('cloud.building')} value={metrics.building} tone="text-amber-500" />
-                  <Metric label={t('cloud.failed')} value={metrics.failed} tone="text-red-500" />
-                </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3">
+                    <Metric label={t('cloud.healthy')} value={metrics.healthy} tone="text-emerald-500" />
+                    <Metric label={t('cloud.building')} value={metrics.building} tone="text-amber-500" />
+                    <Metric label={t('cloud.failed')} value={metrics.failed} tone="text-red-500" />
+                  </div>
+                </button>
               </CardContent>
             </Card>
           );
@@ -403,7 +449,7 @@ export function CloudAppsPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-surface p-1" role="group" aria-label="Filter by service group">
+        <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-surface p-1" role="group" aria-label={t('cloud.filterLayer')}>
           {(['ALL', ...LAYERS] as LayerFilter[]).map((layer) => (
             <Button
               key={layer}
@@ -427,6 +473,75 @@ export function CloudAppsPage() {
           />
         </label>
       </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('cloud.filterProvider')}>
+          <span className="mr-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('cloud.provider')}:</span>
+          {(['ALL', ...PROVIDERS] as const).map((provider) => (
+            <Button
+              key={provider}
+              size="sm"
+              variant={providerFilter === provider ? 'secondary' : 'ghost'}
+              aria-pressed={providerFilter === provider}
+              onClick={() => setProviderFilter(provider)}
+            >
+              {provider === 'ALL' ? t('cloud.all') : provider}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('cloud.filterStatus')}>
+          <span className="mr-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('cloud.status')}:</span>
+          {(['ALL', 'HEALTHY', 'BUILDING', 'FAILED'] as const).map((status) => (
+            <Button
+              key={status}
+              size="sm"
+              variant={statusFilter === status ? 'secondary' : 'ghost'}
+              aria-pressed={statusFilter === status}
+              onClick={() => setStatusFilter(status)}
+            >
+              {t(status === 'ALL' ? 'cloud.all' : status === 'HEALTHY' ? 'cloud.healthy' : status === 'BUILDING' ? 'cloud.building' : 'cloud.failed')}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {connections.length > 0 && (
+        <Card>
+          <CardContent className="p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-xs font-semibold text-foreground">
+                {t('cloud.connectionsTitle')} <span className="ml-1 font-mono text-muted-foreground">({connections.length})</span>
+              </h2>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {connections.map((connection) => (
+                <div key={connection.id} className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">{connection.name}</p>
+                    <p className="truncate font-mono text-[10px] text-muted-foreground">{connection.provider} · {connection.layer}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button size="sm" variant="ghost" disabled={actionLoading !== null} onClick={() => void testSavedConnection(connection)}>{t('common.test')}</Button>
+                    {connection.healthCheckUrl && (
+                      <Button size="sm" variant="ghost" disabled={actionLoading !== null} onClick={() => void checkHealth(connection)}>{t('cloud.healthCheck')}</Button>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => openEdit(connection)}>{t('cloud.edit')}</Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      aria-label={`${t('common.delete')} ${connection.name}`}
+                      onClick={() => setConfirmAction({ kind: 'delete', connection })}
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {loading && resources.length === 0 ? (
         <Card><CardContent className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
@@ -458,7 +573,7 @@ export function CloudAppsPage() {
             const externalUrl = safeExternalUrl(resource.url);
             const activeAction = actionLoading?.startsWith(`${connection?.id}:`) ?? false;
             return (
-              <Card key={`${resource.connectionId}:${resource.id}`} className="min-w-0">
+              <Card key={`${resource.connectionId}:${resource.id}`} className="min-w-0" data-testid="resource-card">
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
@@ -506,10 +621,6 @@ export function CloudAppsPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
                     {connection && (
                       <>
-                        <Button variant="outline" size="sm" disabled={activeAction} onClick={() => void testSavedConnection(connection)}>
-                          {actionLoading === `${connection.id}:test` ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-                          {t('common.test')}
-                        </Button>
                         {connection.healthCheckUrl && (
                           <Button variant="outline" size="sm" disabled={activeAction} onClick={() => void checkHealth(connection)}>
                             {actionLoading === `${connection.id}:health` ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />}
@@ -517,22 +628,10 @@ export function CloudAppsPage() {
                           </Button>
                         )}
                         {resource.redeployable && (
-                          <Button size="sm" onClick={() => setConfirmAction({ kind: 'redeploy', resource })}>
+                          <Button size="sm" disabled={confirmLoading} onClick={() => setConfirmAction({ kind: 'redeploy', resource })}>
                             {t('cloud.redeploy')}
                           </Button>
                         )}
-                        <span className="flex-1" />
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(connection)}>{t('cloud.edit')}</Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-destructive"
-                          aria-label={`${t('common.delete')} ${connection.name}`}
-                          title={t('cloud.deleteConnection')}
-                          onClick={() => setConfirmAction({ kind: 'delete', connection })}
-                        >
-                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
                       </>
                     )}
                   </div>
@@ -541,40 +640,6 @@ export function CloudAppsPage() {
             );
           })}
         </div>
-      )}
-
-      {connections.length > 0 && (
-        <details className="rounded-lg border border-border bg-surface">
-          <summary className="cursor-pointer px-4 py-3 text-xs font-semibold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            {t('cloud.connectionsTitle')} <span className="ml-1 font-mono text-muted-foreground">({connections.length})</span>
-          </summary>
-          <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-2 xl:grid-cols-3">
-            {connections.map((connection) => (
-              <div key={connection.id} className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-background px-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-foreground">{connection.name}</p>
-                  <p className="truncate font-mono text-[10px] text-muted-foreground">{connection.provider} · {connection.layer}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => void testSavedConnection(connection)}>{t('common.test')}</Button>
-                  {connection.healthCheckUrl && (
-                    <Button size="sm" variant="ghost" onClick={() => void checkHealth(connection)}>{t('cloud.healthCheck')}</Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => openEdit(connection)}>{t('cloud.edit')}</Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="text-destructive"
-                    aria-label={`${t('common.delete')} ${connection.name}`}
-                    onClick={() => setConfirmAction({ kind: 'delete', connection })}
-                  >
-                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </details>
       )}
 
       <Dialog open={modalOpen} onOpenChange={(open) => !saving && setModalOpen(open)}>
@@ -602,9 +667,20 @@ export function CloudAppsPage() {
                   {LAYERS.map((layer) => <option key={layer} value={layer}>{layer} · {t(layer === 'FE' ? 'cloud.fe' : layer === 'BE' ? 'cloud.be' : 'cloud.db')}</option>)}
                 </Select>
               </FormField>
-              <FormField label={t('cloud.projectRef')} htmlFor="cloud-project-ref" optional>
-                <Input id="cloud-project-ref" value={form.projectRef} onChange={(event) => updateForm('projectRef', event.target.value)} />
-              </FormField>
+              {(form.provider === 'VERCEL' || form.provider === 'SUPABASE') && (
+                <FormField
+                  label={t(form.provider === 'VERCEL' ? 'cloud.teamId' : 'cloud.projectRef')}
+                  htmlFor="cloud-project-ref"
+                  optional
+                >
+                  <Input
+                    id="cloud-project-ref"
+                    value={form.projectRef}
+                    onChange={(event) => updateForm('projectRef', event.target.value)}
+                    placeholder={t(form.provider === 'VERCEL' ? 'cloud.teamIdPlaceholder' : 'cloud.projectRefPlaceholder')}
+                  />
+                </FormField>
+              )}
             </div>
             <FormField label={t('cloud.apiBaseUrl')} htmlFor="cloud-base-url">
               <Input id="cloud-base-url" type="url" value={form.baseUrl} onChange={(event) => updateForm('baseUrl', event.target.value)} required />
