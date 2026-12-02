@@ -35,6 +35,8 @@ const TRANSLATIONS = {
     'status.docker': 'Docker',
     'status.live': 'Live',
     'status.offline': 'Offline',
+    'alert.serverOfflineTitle': 'Server disconnected',
+    'alert.serverOnlineTitle': 'Server reconnected',
     'status.checking': 'Checking',
 
     // Common Actions
@@ -230,6 +232,8 @@ const TRANSLATIONS = {
     'status.docker': 'Docker',
     'status.live': 'Hoạt động',
     'status.offline': 'Tắt',
+    'alert.serverOfflineTitle': 'Mất kết nối máy chủ',
+    'alert.serverOnlineTitle': 'Máy chủ đã kết nối lại',
     'status.checking': 'Đang kiểm tra',
 
     // Common Actions

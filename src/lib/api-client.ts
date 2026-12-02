@@ -253,6 +253,8 @@ export const apiClient = {
     request<SystemMetricsSnapshot[]>('/api/v1/system/history', { query: { envId, limit } }),
   getSystemMetricsStreamUrl: (envId = 'local') =>
     buildApiUrl('/api/v1/system/metrics/stream', { envId }),
+  getRootServerStatusStreamUrl: () =>
+    buildApiUrl('/api/v1/environments/status-stream'),
 
   // Docker Status & Containers
   getDockerStatus: (envId = 'local') =>

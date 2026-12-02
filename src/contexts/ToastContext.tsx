@@ -9,6 +9,7 @@ export interface ToastItem {
   title: string;
   description?: string;
   variant?: ToastVariant;
+  durationMs?: number;
 }
 
 interface ToastContextValue {
@@ -27,10 +28,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const pushToast = React.useCallback(
     (toast: Omit<ToastItem, 'id'>) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const timeout = toast.durationMs ?? (toast.variant === 'error' ? 9000 : 4500);
       setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
       window.setTimeout(() => {
         dismiss(id);
-      }, 4500);
+      }, timeout);
     },
     [dismiss],
   );
