@@ -13,7 +13,7 @@ pipeline {
         DEPLOY_USER = 'amz'
         DEPLOY_HOST = '118.70.117.152'
         DEPLOY_PORT = '5505'
-        WEB_ROOT    = '/var/www/dcc'
+        WEB_ROOT    = '/var/www/devops-control-center'
         SSH_CRED_ID = 'dcc-server-ssh'
     }
 
