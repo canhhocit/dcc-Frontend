@@ -185,6 +185,18 @@ const TRANSLATIONS = {
     'backup.importBtn': 'Import Excel',
     'backup.importing': 'Importing...',
     'backup.selectFile': 'Choose an .xlsx file first.',
+    // Auth
+    'auth.subtitle': 'Multi-user infrastructure console',
+    'auth.loginTab': 'Sign In',
+    'auth.registerTab': 'Create Account',
+    'auth.loginTitle': 'Sign in to your workspace',
+    'auth.registerTitle': 'Create an isolated workspace',
+    'auth.username': 'Username',
+    'auth.email': 'Email',
+    'auth.password': 'Password',
+    'auth.loginBtn': 'Sign In',
+    'auth.registerBtn': 'Create Account',
+    'auth.logout': 'Sign out',
   },
   vi: {
     // Sidebar & Navigation
@@ -366,6 +378,18 @@ const TRANSLATIONS = {
     'backup.importBtn': 'Nhập Excel',
     'backup.importing': 'Đang nhập...',
     'backup.selectFile': 'Vui lòng chọn file .xlsx trước.',
+    // Auth
+    'auth.subtitle': 'Bảng điều khiển hạ tầng đa người dùng',
+    'auth.loginTab': 'Đăng nhập',
+    'auth.registerTab': 'Đăng ký',
+    'auth.loginTitle': 'Đăng nhập vào không gian của bạn',
+    'auth.registerTitle': 'Tạo tài khoản độc lập mới',
+    'auth.username': 'Tên đăng nhập',
+    'auth.email': 'Email',
+    'auth.password': 'Mật khẩu',
+    'auth.loginBtn': 'Đăng nhập',
+    'auth.registerBtn': 'Tạo tài khoản',
+    'auth.logout': 'Đăng xuất',
   },
 } as const;
 

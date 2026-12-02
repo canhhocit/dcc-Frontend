@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type {
   ArgoCdApplicationDto,
+  ArgoCdAuthType,
   ArgoCdConnectionDto,
   ArgoCdTestResultDto,
 } from '@/types/api';
@@ -66,7 +67,10 @@ export function ArgoCdPage() {
   const [modalOpen, setModalOpen] = React.useState(false);
   const [name, setName] = React.useState('');
   const [baseUrl, setBaseUrl] = React.useState('');
+  const [authType, setAuthType] = React.useState<ArgoCdAuthType>('PASSWORD');
   const [token, setToken] = React.useState('');
+  const [username, setUsername] = React.useState('admin');
+  const [password, setPassword] = React.useState('');
   const [insecureTls, setInsecureTls] = React.useState(true);
   const [testing, setTesting] = React.useState(false);
   const [testResult, setTestResult] = React.useState<ArgoCdTestResultDto | null>(null);
@@ -131,7 +135,10 @@ export function ArgoCdPage() {
     try {
       const res = await apiClient.testArgoCdConnection({
         baseUrl: baseUrl.trim(),
-        token: token.trim(),
+        authType,
+        token: authType === 'TOKEN' ? token.trim() : undefined,
+        username: authType === 'PASSWORD' ? username.trim() : undefined,
+        password: authType === 'PASSWORD' ? password : undefined,
         insecureTls,
       });
       setTestResult(res);
@@ -154,7 +161,10 @@ export function ArgoCdPage() {
       const created = await apiClient.createArgoCdConnection({
         name: name.trim(),
         baseUrl: baseUrl.trim(),
-        token: token.trim(),
+        authType,
+        token: authType === 'TOKEN' ? token.trim() : undefined,
+        username: authType === 'PASSWORD' ? username.trim() : undefined,
+        password: authType === 'PASSWORD' ? password : undefined,
         insecureTls,
       });
       pushToast({ title: `Added ArgoCD "${created.name}"`, variant: 'success' });
@@ -162,6 +172,8 @@ export function ArgoCdPage() {
       setName('');
       setBaseUrl('');
       setToken('');
+      setUsername('admin');
+      setPassword('');
       setTestResult(null);
       setSelectedConnId(created.id);
       await loadConnections();
@@ -331,9 +343,74 @@ export function ArgoCdPage() {
               <Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://argocd.example.com" required />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium">API Bearer Token</label>
-              <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required />
+              <label className="mb-1 block text-xs font-medium">Authentication</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthType('PASSWORD');
+                    setTestResult(null);
+                  }}
+                  className={cn(
+                    'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+                    authType === 'PASSWORD'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Username & Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthType('TOKEN');
+                    setTestResult(null);
+                  }}
+                  className={cn(
+                    'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+                    authType === 'TOKEN'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  API Bearer Token
+                </button>
+              </div>
             </div>
+            {authType === 'PASSWORD' ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Username</label>
+                  <Input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="admin"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium">Password</label>
+                  <Input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="ArgoCD password"
+                    required
+                  />
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs font-medium">API Bearer Token</label>
+                <Input
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="eyJhbGciOi..."
+                  required
+                />
+              </div>
+            )}
             <div className="flex items-center justify-between rounded-md border border-border px-3 py-2">
               <span className="text-xs">Allow self-signed TLS certificate</span>
               <Switch checked={insecureTls} onCheckedChange={setInsecureTls} />

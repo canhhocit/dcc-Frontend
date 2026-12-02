@@ -53,13 +53,19 @@ export function OverviewPage() {
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
 
   const { history, latest, connectionState, seedHistory } = useMetricsStream({
-    enabled: !error,
+    enabled: !error && Boolean(activeEnvId),
     maxPoints,
     envId: activeEnvId,
   });
 
   const loadData = React.useCallback(async () => {
     setError(null);
+    if (!activeEnvId) {
+      setOverview(null);
+      setDocker(null);
+      setLoading(false);
+      return;
+    }
     const [overviewRes, historyRes, dockerRes, integrationsRes] = await Promise.allSettled([
       apiClient.getSystemOverview(activeEnvId),
       apiClient.getSystemHistory(maxPoints, activeEnvId),
@@ -204,6 +210,37 @@ export function OverviewPage() {
           </Card>
         </div>
       </div>
+    );
+  }
+
+  if (!activeEnvId) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center py-12 text-center space-y-3">
+          <Server className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-foreground">No server configured yet</h2>
+            <p className="max-w-md text-xs text-muted-foreground">
+              Add your own Remote SSH server or connect Vercel / Render / Neon / Supabase in Cloud Apps to start monitoring.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/servers"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Add Remote Server
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/cloud-apps"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-accent"
+            >
+              Cloud Apps
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
     );
   }
 

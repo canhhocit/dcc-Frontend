@@ -66,8 +66,8 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
     async (includeSettings = false, envId = activeEnvId) => {
       const [healthRes, dockerRes, overviewRes, settingsRes] = await Promise.allSettled([
         apiClient.getSystemHealth(),
-        apiClient.getDockerStatus(envId),
-        apiClient.getSystemOverview(envId),
+        envId ? apiClient.getDockerStatus(envId) : Promise.reject(new Error('No active environment')),
+        envId ? apiClient.getSystemOverview(envId) : Promise.reject(new Error('No active environment')),
         includeSettings ? apiClient.getSettings() : Promise.resolve(null),
       ]);
 

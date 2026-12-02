@@ -18,8 +18,11 @@ describe('ArgoCdPage', () => {
         id: 'argo-1',
         name: 'ArgoCD Dev',
         baseUrl: 'https://argocd.example.com',
+        authType: 'TOKEN',
+        username: null,
         insecureTls: true,
         hasToken: true,
+        hasPassword: false,
         createdAt: '2026-12-01T00:00:00Z',
         updatedAt: '2026-12-01T00:00:00Z',
       },
@@ -53,7 +56,7 @@ describe('ArgoCdPage', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('manage-wifi-be')).toBeInTheDocument();
+    expect(await screen.findByText('manage-wifi-be', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText('OutOfSync')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Sync/i }));

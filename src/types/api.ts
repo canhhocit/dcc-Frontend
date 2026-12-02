@@ -485,12 +485,17 @@ export interface EnvironmentSummaryDto {
 }
 
 // 11. ArgoCD (Phase 5 GitOps)
+export type ArgoCdAuthType = 'TOKEN' | 'PASSWORD';
+
 export interface ArgoCdConnectionDto {
   id: string;
   name: string;
   baseUrl: string;
+  authType: ArgoCdAuthType;
+  username: string | null;
   insecureTls: boolean;
   hasToken: boolean;
+  hasPassword: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -498,14 +503,20 @@ export interface ArgoCdConnectionDto {
 export interface ArgoCdUpsertRequest {
   name: string;
   baseUrl: string;
-  token: string;
+  authType?: ArgoCdAuthType;
+  token?: string;
+  username?: string;
+  password?: string;
   insecureTls?: boolean;
 }
 
 export interface ArgoCdTestRequest {
   connectionId?: string;
   baseUrl?: string;
+  authType?: ArgoCdAuthType;
   token?: string;
+  username?: string;
+  password?: string;
   insecureTls?: boolean;
 }
 
@@ -611,4 +622,17 @@ export interface ExcelImportResultDto {
   skipped: number;
   details: Record<string, ExcelImportScopeSummary>;
   warnings: string[];
+}
+
+export interface AuthUserDto {
+  id: string;
+  username: string;
+  email: string | null;
+  role: 'ADMIN' | 'USER' | string;
+  createdAt: string;
+}
+
+export interface AuthResultDto {
+  token: string;
+  user: AuthUserDto;
 }

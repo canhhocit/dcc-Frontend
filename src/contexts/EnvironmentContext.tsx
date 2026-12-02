@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { apiClient } from '@/lib/api-client';
+import { useAuth } from '@/contexts/AuthContext';
 import type { EnvironmentDto } from '@/types/api';
 
 export const LOCAL_ENVIRONMENT_ID = 'local';
@@ -67,6 +68,7 @@ function persistEnvId(envId: string): void {
 }
 
 export function EnvironmentProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [environments, setEnvironments] = React.useState<EnvironmentDto[]>([
     DEFAULT_LOCAL_ENVIRONMENT,
   ]);
@@ -74,7 +76,7 @@ export function EnvironmentProvider({ children }: { children: React.ReactNode })
   const [loading, setLoading] = React.useState<boolean>(true);
 
   const setActiveEnvId = React.useCallback((nextId: string) => {
-    const normalized = nextId.trim() || LOCAL_ENVIRONMENT_ID;
+    const normalized = nextId.trim();
     setActiveEnvIdState(normalized);
     persistEnvId(normalized);
   }, []);
@@ -82,17 +84,21 @@ export function EnvironmentProvider({ children }: { children: React.ReactNode })
   const refreshEnvironments = React.useCallback(async (): Promise<EnvironmentDto[]> => {
     try {
       const list = await apiClient.getEnvironments();
-      const normalizedList = list.length > 0 ? list : [DEFAULT_LOCAL_ENVIRONMENT];
-      setEnvironments(normalizedList);
+      setEnvironments(list);
       setActiveEnvIdState((current) => {
-        const exists = normalizedList.some((env) => env.id === current);
+        if (list.length === 0) {
+          persistEnvId('');
+          return '';
+        }
+        const exists = list.some((env) => env.id === current);
         if (!exists) {
-          persistEnvId(LOCAL_ENVIRONMENT_ID);
-          return LOCAL_ENVIRONMENT_ID;
+          const fallbackId = list[0].id;
+          persistEnvId(fallbackId);
+          return fallbackId;
         }
         return current;
       });
-      return normalizedList;
+      return list;
     } catch {
       setEnvironments((prev) => (prev.length > 0 ? prev : [DEFAULT_LOCAL_ENVIRONMENT]));
       return [DEFAULT_LOCAL_ENVIRONMENT];
@@ -103,13 +109,15 @@ export function EnvironmentProvider({ children }: { children: React.ReactNode })
 
   React.useEffect(() => {
     void refreshEnvironments();
-  }, [refreshEnvironments]);
+  }, [refreshEnvironments, user?.id]);
 
   const activeEnv = React.useMemo(() => {
+    if (environments.length === 0) {
+      return { ...DEFAULT_LOCAL_ENVIRONMENT, id: '', name: 'No Server Configured' };
+    }
     return (
       environments.find((env) => env.id === activeEnvId) ??
-      environments.find((env) => env.id === LOCAL_ENVIRONMENT_ID) ??
-      DEFAULT_LOCAL_ENVIRONMENT
+      environments[0]
     );
   }, [activeEnvId, environments]);
 

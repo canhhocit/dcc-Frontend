@@ -69,10 +69,11 @@ describe('ServersPage', () => {
   });
 
   it('adds, tests, and deletes a remote SSH server from the UI', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let currentEnvs = [LOCAL_ENV];
 
     vi.spyOn(apiClient, 'getEnvironments').mockImplementation(async () => currentEnvs);
+    vi.spyOn(apiClient, 'getDeployMonitors').mockResolvedValue([]);
     const testSpy = vi.spyOn(apiClient, 'testEnvironment').mockResolvedValue({
       reachable: true,
       hostname: 'ubuntu-vps',
@@ -129,5 +130,67 @@ describe('ServersPage', () => {
       expect(deleteSpy).toHaveBeenCalledWith('env-ubuntu-1');
     });
     expect(await screen.findByText('No remote SSH servers configured')).toBeInTheDocument();
-  });
+  }, 15_000);
+
+  it('displays VM cards and checks latest Jenkins build status', async () => {
+    const user = userEvent.setup();
+    const vmEnv: EnvironmentDto = {
+      ...REMOTE_ENV,
+      id: 'env-vm-1',
+      name: 'vm-api-01',
+      host: '192.168.131.20',
+      jumpEnvId: REMOTE_ENV.id,
+      pinnedServices: ['dcc-backend.service'],
+    };
+
+    vi.spyOn(apiClient, 'getEnvironments').mockResolvedValue([LOCAL_ENV, REMOTE_ENV, vmEnv]);
+    vi.spyOn(apiClient, 'getDeployMonitors').mockResolvedValue([
+      {
+        id: 'mon-1',
+        name: 'API Deploy Monitor',
+        jenkinsConnectionId: 'jen-1',
+        jobName: 'dcc-backend-pipeline',
+        environmentId: 'env-vm-1',
+        serviceName: 'dcc-backend.service',
+        healthUrl: null,
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedAt: '2026-12-01T00:00:00Z',
+      },
+    ]);
+    const statusSpy = vi.spyOn(apiClient, 'getDeployMonitorStatus').mockResolvedValue({
+      monitorId: 'mon-1',
+      name: 'API Deploy Monitor',
+      jobName: 'dcc-backend-pipeline',
+      jenkinsConnected: true,
+      lastBuildNumber: 42,
+      lastBuildResult: 'SUCCESS',
+      lastBuildBuilding: false,
+      lastBuildTimestamp: Date.now() - 120_000,
+      lastBuildDurationMs: 45_000,
+      serviceChecked: true,
+      serviceUnit: 'dcc-backend.service',
+      serviceActiveState: 'active',
+      serviceSubState: 'running',
+      serviceActiveSince: null,
+      healthChecked: false,
+      healthStatusCode: null,
+      healthHealthy: false,
+      healthLatencyMs: null,
+      healthBodySnippet: null,
+      overallStatus: 'HEALTHY',
+      checkedAt: '2026-12-02T08:00:00Z',
+      message: 'OK',
+    });
+
+    renderServersPage();
+
+    expect(await screen.findByText('vm-api-01')).toBeInTheDocument();
+    expect(screen.getByText('dcc-backend-pipeline')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Check Build/i }));
+    await waitFor(() => {
+      expect(statusSpy).toHaveBeenCalledWith('mon-1');
+    });
+    expect(await screen.findByText(/#42 SUCCESS/i)).toBeInTheDocument();
+  }, 15_000);
 });

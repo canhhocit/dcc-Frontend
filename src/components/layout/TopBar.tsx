@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { LogOut, Moon, RefreshCw, Sun, User } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage, type TranslationKey } from '@/contexts/LanguageContext';
 import { EnvironmentSwitcher } from '@/components/layout/EnvironmentSwitcher';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +25,7 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
 
 export function TopBar() {
   const location = useLocation();
+  const { user, logout } = useAuth();
   const { lang, toggleLang, t } = useLanguage();
   const {
     backendState,
@@ -142,6 +144,25 @@ export function TopBar() {
             <Moon className="h-3.5 w-3.5" aria-hidden="true" />
           )}
         </Button>
+
+        {user && (
+          <>
+            <div className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+            <Badge variant="outline" className="gap-1 font-mono text-[11px]">
+              <User className="h-3 w-3" aria-hidden="true" />
+              <span>{user.username}</span>
+            </Badge>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={logout}
+              aria-label={t('auth.logout')}
+              title={t('auth.logout')}
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </>
+        )}
       </div>
     </header>
   );

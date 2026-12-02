@@ -8,6 +8,8 @@ import type {
   ArgoCdTestResultDto,
   ArgoCdUpsertRequest,
   AuditPage,
+  AuthResultDto,
+  AuthUserDto,
   BackupScope,
   ContainerActionResult,
   ContainerDetail,
@@ -55,6 +57,28 @@ import type {
 } from '@/types/api';
 
 const DEFAULT_BASE_URL = 'http://127.0.0.1:8080';
+export const AUTH_TOKEN_STORAGE_KEY = 'dcc.auth.token';
+
+export function getAuthToken(): string | null {
+  try {
+    const token = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    return token && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token && token.trim()) {
+      window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim());
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function getApiBaseUrl(): string {
   const envUrl = import.meta.env.VITE_API_BASE_URL;
@@ -76,7 +100,14 @@ export function buildApiUrl(path: string, query?: Record<string, string | number
     }
   }
   const qs = params.toString();
-  return `${base}${normalizedPath}${qs ? `?${qs}` : ''}`;
+  const fullUrl = `${base}${normalizedPath}${qs ? `?${qs}` : ''}`;
+  if (normalizedPath.includes('/stream')) {
+    const token = getAuthToken();
+    if (token) {
+      return `${fullUrl}${qs ? '&' : '?'}token=${encodeURIComponent(token)}`;
+    }
+  }
+  return fullUrl;
 }
 
 export class ApiClientError extends Error {
@@ -106,12 +137,14 @@ async function request<T>(
   const url = buildApiUrl(path, query);
 
   let response: Response;
+  const authToken = getAuthToken();
   try {
     response = await fetch(url, {
       ...fetchOptions,
       headers: {
         Accept: 'application/json',
         ...(fetchOptions.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...headers,
       },
     });
@@ -139,6 +172,10 @@ async function request<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
+      setAuthToken(null);
+      window.dispatchEvent(new CustomEvent('dcc:unauthorized'));
+    }
     const errorCode = payload?.error?.code ?? `HTTP_${response.status}`;
     const errorMessage =
       payload?.error?.message ?? `Request failed with status ${response.status} ${response.statusText}`;
@@ -447,7 +484,10 @@ export const apiClient = {
       scopes: scopes.join(','),
       includeSecrets,
     });
-    const res = await fetch(url);
+    const token = getAuthToken();
+    const res = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
     if (!res.ok) {
       throw new ApiClientError(`Export failed (HTTP ${res.status})`, res.status);
     }
@@ -457,7 +497,12 @@ export const apiClient = {
     const url = buildApiUrl('/api/v1/backup/excel/import', { overwrite });
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(url, { method: 'POST', body: formData });
+    const token = getAuthToken();
+    const res = await fetch(url, {
+      method: 'POST',
+      body: formData,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
     const payload = (await res.json()) as ApiResponse<ExcelImportResultDto>;
     if (!res.ok || !payload.success || !payload.data) {
       throw new ApiClientError(
@@ -468,4 +513,17 @@ export const apiClient = {
     }
     return payload.data;
   },
+
+  // Authentication
+  login: (username: string, password: string) =>
+    request<AuthResultDto>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  register: (username: string, password: string, email?: string) =>
+    request<AuthResultDto>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, email: email || undefined }),
+    }),
+  getCurrentUser: () => request<AuthUserDto>('/api/v1/auth/me'),
 };
