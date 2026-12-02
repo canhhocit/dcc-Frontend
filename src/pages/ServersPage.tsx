@@ -4,9 +4,14 @@ import {
   Activity,
   Check,
   CheckCircle2,
-  CornerDownRight,
+  ChevronDown,
+  ChevronRight,
+  Clock,
   Cpu,
+  ExternalLink,
   Fingerprint,
+  GitBranch,
+  Hammer,
   Loader2,
   Monitor,
   Pencil,
@@ -37,8 +42,11 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { cn } from '@/lib/utils';
 import type {
+  DeployMonitorDto,
+  DeployMonitorStatusDto,
   DiscoveredVmDto,
   EnvironmentDto,
+  EnvironmentSummaryDto,
   EnvironmentTestResultDto,
   SshAuthType,
 } from '@/types/api';
@@ -56,6 +64,45 @@ function truncateFingerprint(fp: string | null): string {
   return `${fp.slice(0, 14)}...${fp.slice(-6)}`;
 }
 
+function formatRelativeTime(timestampMs: number | null | undefined): string {
+  if (!timestampMs) return '—';
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  return `${diffDays}d ago`;
+}
+
+function formatDurationMs(durationMs: number | null | undefined): string {
+  if (durationMs == null || durationMs <= 0) return '—';
+  const sec = Math.round(durationMs / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${min}m ${rem}s`;
+}
+
+function buildResultVariant(
+  status: DeployMonitorStatusDto,
+): 'success' | 'destructive' | 'warning' | 'muted' {
+  if (status.lastBuildBuilding) return 'warning';
+  switch ((status.lastBuildResult ?? '').toUpperCase()) {
+    case 'SUCCESS':
+      return 'success';
+    case 'FAILURE':
+    case 'FAILED':
+      return 'destructive';
+    case 'UNSTABLE':
+    case 'ABORTED':
+      return 'warning';
+    default:
+      return 'muted';
+  }
+}
+
 export function ServersPage() {
   const navigate = useNavigate();
   const {
@@ -66,7 +113,28 @@ export function ServersPage() {
     loading: envLoading,
   } = useEnvironment();
   const { pushToast } = useToast();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+
+  const [collapsedHosts, setCollapsedHosts] = React.useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem('dcc.collapsedHosts');
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleHostVms = React.useCallback((hostId: string) => {
+    setCollapsedHosts((prev) => {
+      const next = { ...prev, [hostId]: !prev[hostId] };
+      try {
+        localStorage.setItem('dcc.collapsedHosts', JSON.stringify(next));
+      } catch {
+        // ignore storage failures
+      }
+      return next;
+    });
+  }, []);
 
   const [refreshing, setRefreshing] = React.useState(false);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
@@ -79,6 +147,13 @@ export function ServersPage() {
 
   const [testingId, setTestingId] = React.useState<string | null>(null);
   const [testResults, setTestResults] = React.useState<Record<string, EnvironmentTestResultDto>>({});
+  const [envSummaries, setEnvSummaries] = React.useState<Record<string, EnvironmentSummaryDto>>({});
+
+  // Deploy monitors & latest build statuses linked to Hosts/VMs
+  const [monitors, setMonitors] = React.useState<DeployMonitorDto[]>([]);
+  const [monitorStatuses, setMonitorStatuses] = React.useState<Record<string, DeployMonitorStatusDto>>({});
+  const [checkingMonitorIds, setCheckingMonitorIds] = React.useState<Record<string, boolean>>({});
+  const [checkingEnvId, setCheckingEnvId] = React.useState<string | null>(null);
 
   // Auto-discovered VMs per host ID
   const [discoveringId, setDiscoveringId] = React.useState<string | null>(null);
@@ -86,11 +161,42 @@ export function ServersPage() {
   const [vmIpOverrides, setVmIpOverrides] = React.useState<Record<string, string>>({});
   const [importingVmKey, setImportingVmKey] = React.useState<string | null>(null);
 
+  const loadMonitors = React.useCallback(async () => {
+    try {
+      const list = await apiClient.getDeployMonitors();
+      setMonitors(Array.isArray(list) ? list : []);
+    } catch {
+      // Optional CI/CD linkage: keep silent if CI/CD is not configured or unavailable
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void loadMonitors();
+  }, [loadMonitors]);
+
+  const checkSingleMonitor = React.useCallback(async (monitorId: string) => {
+    setCheckingMonitorIds((prev) => ({ ...prev, [monitorId]: true }));
+    try {
+      const status = await apiClient.getDeployMonitorStatus(monitorId);
+      setMonitorStatuses((prev) => ({ ...prev, [monitorId]: status }));
+      return status;
+    } catch (err) {
+      pushToast({
+        title: 'Build status check failed',
+        description: err instanceof Error ? err.message : 'Unable to reach Jenkins / monitor',
+        variant: 'error',
+      });
+      return null;
+    } finally {
+      setCheckingMonitorIds((prev) => ({ ...prev, [monitorId]: false }));
+    }
+  }, [pushToast]);
+
   const handleRefresh = React.useCallback(async () => {
     setRefreshing(true);
     setError(null);
     try {
-      await refreshEnvironments();
+      await Promise.all([refreshEnvironments(), loadMonitors()]);
     } catch (err) {
       setError({
         message: err instanceof Error ? err.message : 'Failed to load environments',
@@ -99,7 +205,7 @@ export function ServersPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [refreshEnvironments]);
+  }, [refreshEnvironments, loadMonitors]);
 
   const handleSwitch = (env: EnvironmentDto, goTo?: string) => {
     if (env.id !== activeEnvId) {
@@ -251,6 +357,52 @@ export function ServersPage() {
     return map;
   }, [remoteServers]);
 
+  const monitorsByEnvId = React.useMemo(() => {
+    const map = new Map<string, DeployMonitorDto[]>();
+    for (const m of monitors) {
+      if (m.environmentId) {
+        const list = map.get(m.environmentId) ?? [];
+        list.push(m);
+        map.set(m.environmentId, list);
+      }
+    }
+    return map;
+  }, [monitors]);
+
+  const totalVmsCount = React.useMemo(
+    () => remoteServers.filter((e) => Boolean(e.jumpEnvId)).length,
+    [remoteServers],
+  );
+
+  const handleCheckEnvStatusAndBuilds = async (env: EnvironmentDto) => {
+    setCheckingEnvId(env.id);
+    const linkedMonitors = monitorsByEnvId.get(env.id) ?? [];
+    try {
+      const testPromise = apiClient
+        .testEnvironment({ environmentId: env.id })
+        .then((res) => setTestResults((prev) => ({ ...prev, [env.id]: res })))
+        .catch(() => {});
+
+      const summaryPromise =
+        (env.pinnedServices?.length > 0 || env.healthCheckUrl)
+          ? apiClient
+              .getEnvironmentSummary(env.id)
+              .then((sum) => setEnvSummaries((prev) => ({ ...prev, [env.id]: sum })))
+              .catch(() => {})
+          : Promise.resolve();
+
+      const monitorPromises = linkedMonitors.map((m) => checkSingleMonitor(m.id));
+      await Promise.all([testPromise, summaryPromise, ...monitorPromises]);
+    } finally {
+      setCheckingEnvId(null);
+    }
+  };
+
+  const handleCheckAllBuilds = async () => {
+    if (monitors.length === 0) return;
+    await Promise.all(monitors.map((m) => checkSingleMonitor(m.id)));
+  };
+
   if (envLoading && environments.length === 0) {
     return (
       <Card className="p-4 space-y-3" aria-busy="true">
@@ -371,6 +523,17 @@ export function ServersPage() {
         </p>
 
         <div className="flex items-center gap-2">
+          {monitors.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleCheckAllBuilds()}
+              title="Check latest Jenkins build & deploy status for all linked VMs"
+            >
+              <Hammer className="h-3.5 w-3.5" aria-hidden="true" />
+              Check All Builds
+            </Button>
+          )}
           <Button
             size="sm"
             onClick={() => {
@@ -394,6 +557,28 @@ export function ServersPage() {
             {t('common.refresh')}
           </Button>
         </div>
+      </div>
+
+      {/* Infrastructure Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <Card className="px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-muted-foreground">SSH Hosts</p>
+          <p className="mt-0.5 text-lg font-semibold text-foreground">{directHosts.length}</p>
+        </Card>
+        <Card className="px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-muted-foreground">Managed VMs</p>
+          <p className="mt-0.5 text-lg font-semibold text-foreground">{totalVmsCount}</p>
+        </Card>
+        <Card className="px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-muted-foreground">Linked Build Monitors</p>
+          <p className="mt-0.5 text-lg font-semibold text-foreground">{monitors.length}</p>
+        </Card>
+        <Card className="px-3.5 py-2.5">
+          <p className="text-[11px] font-medium text-muted-foreground">Active Target</p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-primary">
+            {environments.find((e) => e.id === activeEnvId)?.name ?? 'Local'}
+          </p>
+        </Card>
       </div>
 
       {/* Built-in Local Machine Card */}
@@ -601,54 +786,295 @@ export function ServersPage() {
                     )}
 
                     {/* Nested VMs under this Jump Host */}
-                    {childVms.length > 0 && (
-                      <div className="space-y-2 border-l-2 border-border pl-4 ml-2 pt-1">
-                        {childVms.map((vm) => {
-                          const isVmActive = activeEnvId === vm.id;
-                          const vmTest = testResults[vm.id];
-                          return (
-                            <div
-                              key={vm.id}
-                              className={cn(
-                                'rounded-md border border-border bg-surface-elevated/40 p-3 space-y-2',
-                                isVmActive && 'border-primary/60 bg-accent/20',
-                              )}
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <CornerDownRight className="h-3.5 w-3.5 text-muted-foreground" />
-                                    <span className="font-mono text-xs font-semibold text-foreground">
-                                      {vm.name}
-                                    </span>
-                                    {isVmActive && <Badge variant="success">Active</Badge>}
-                                    <span className="font-mono text-[11px] text-muted-foreground">
-                                      {vm.username}@{vm.host}:{vm.port ?? 22}
-                                    </span>
+                    {childVms.length > 0 && (() => {
+                      const isVmsCollapsed = Boolean(collapsedHosts[host.id]);
+                      return (
+                      <div className="space-y-2.5 border-l-2 border-primary/30 pl-4 ml-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleHostVms(host.id)}
+                            aria-expanded={!isVmsCollapsed}
+                            className="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                          >
+                            {isVmsCollapsed ? (
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>Virtual Machines ({childVms.length})</span>
+                            <span className="ml-1 font-normal normal-case text-[10px] text-muted-foreground/80">
+                              · {isVmsCollapsed ? (lang === 'vi' ? 'Hiện' : 'Show') : (lang === 'vi' ? 'Ẩn' : 'Hide')}
+                            </span>
+                          </button>
+                          {isVmsCollapsed && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {childVms.map((vm) => (
+                                <Badge key={vm.id} variant={activeEnvId === vm.id ? 'success' : 'outline'} className="font-mono text-[10px]">
+                                  {vm.name}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        {!isVmsCollapsed && (
+                        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                          {childVms.map((vm) => {
+                            const isVmActive = activeEnvId === vm.id;
+                            const vmTest = testResults[vm.id];
+                            const vmSummary = envSummaries[vm.id];
+                            const vmMonitors = monitorsByEnvId.get(vm.id) ?? [];
+                            const isCheckingVm = checkingEnvId === vm.id;
+
+                            const statusDotClass = vmTest
+                              ? vmTest.reachable
+                                ? 'bg-emerald-500'
+                                : 'bg-rose-500'
+                              : 'bg-muted-foreground/40';
+
+                            return (
+                              <div
+                                key={vm.id}
+                                className={cn(
+                                  'flex flex-col justify-between rounded-lg border border-border bg-surface-elevated/50 p-3.5 space-y-3 transition-colors',
+                                  isVmActive && 'border-primary/70 bg-accent/20 shadow-sm',
+                                )}
+                              >
+                                {/* VM Header */}
+                                <div className="flex flex-wrap items-start justify-between gap-2">
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span
+                                        className={cn('h-2.5 w-2.5 rounded-full shrink-0', statusDotClass)}
+                                        title={vmTest ? (vmTest.reachable ? 'Online' : 'Offline') : 'Not checked yet'}
+                                      />
+                                      <span className="font-mono text-sm font-semibold text-foreground">
+                                        {vm.name}
+                                      </span>
+                                      {isVmActive && <Badge variant="success">Active</Badge>}
+                                      <Badge variant="outline" className="text-[10px]">VM</Badge>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted-foreground pl-4">
+                                      <span>{vm.username}@{vm.host}:{vm.port ?? 22}</span>
+                                      {vmTest && vmTest.reachable && (
+                                        <span className="text-emerald-600 dark:text-emerald-400">
+                                          · {vmTest.osName ?? 'Linux'} · {vmTest.latencyMs}ms
+                                        </span>
+                                      )}
+                                      {vmTest && !vmTest.reachable && (
+                                        <span className="text-destructive">· Unreachable</span>
+                                      )}
+                                    </div>
                                   </div>
-                                  {vm.pinnedServices?.length > 0 && (
-                                    <div className="flex flex-wrap items-center gap-1.5 pl-5">
-                                      {vm.pinnedServices.map((svc) => (
-                                        <Badge key={svc} variant="muted" className="font-mono text-[10px]">
-                                          <Pin className="h-2.5 w-2.5 mr-1" />
-                                          {svc}
-                                        </Badge>
-                                      ))}
+
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={isCheckingVm}
+                                      onClick={() => void handleCheckEnvStatusAndBuilds(vm)}
+                                      title="Check VM connectivity, services, and latest Jenkins build"
+                                    >
+                                      {isCheckingVm ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                      ) : (
+                                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                      )}
+                                      Check
+                                    </Button>
+                                    {!isVmActive && (
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => handleSwitch(vm)}
+                                      >
+                                        Switch
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Pinned Services & Health Check */}
+                                {(vm.pinnedServices?.length > 0 || vm.healthCheckUrl || vmSummary) && (
+                                  <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border/70 bg-background/50 px-2.5 py-2">
+                                    {vmSummary ? (
+                                      <>
+                                        {vmSummary.pinnedServices.map((svc) => (
+                                          <Badge
+                                            key={svc.unit}
+                                            variant={svc.activeState === 'active' ? 'success' : 'destructive'}
+                                            className="font-mono text-[10px]"
+                                          >
+                                            {svc.unit}: {svc.activeState}
+                                          </Badge>
+                                        ))}
+                                        {vmSummary.healthChecked && (
+                                          <Badge
+                                            variant={vmSummary.healthHealthy ? 'success' : 'destructive'}
+                                            className="font-mono text-[10px]"
+                                          >
+                                            <Activity className="h-2.5 w-2.5 mr-1" />
+                                            HTTP {vmSummary.healthStatusCode ?? 'ERR'} · {vmSummary.healthLatencyMs}ms
+                                          </Badge>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        {vm.pinnedServices?.map((svc) => (
+                                          <Badge key={svc} variant="muted" className="font-mono text-[10px]">
+                                            <Pin className="h-2.5 w-2.5 mr-1" />
+                                            {svc}
+                                          </Badge>
+                                        ))}
+                                        {vm.healthCheckUrl && (
+                                          <Badge variant="outline" className="font-mono text-[10px]">
+                                            <Activity className="h-2.5 w-2.5 mr-1" />
+                                            {vm.healthCheckUrl}
+                                          </Badge>
+                                        )}
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Latest Build Status Section */}
+                                <div className="rounded-md border border-border/80 bg-background/70 p-2.5 space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                                      <Hammer className="h-3 w-3" />
+                                      Latest Build Status
+                                    </span>
+                                    {vmMonitors.length === 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSwitch(vm, '/cicd')}
+                                        className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                                      >
+                                        Link Jenkins Monitor
+                                        <ExternalLink className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {vmMonitors.length === 0 ? (
+                                    <p className="text-[11px] text-muted-foreground">
+                                      Chưa gắn Deploy Monitor cho VM này. Vào CI/CD để liên kết Jenkins job với VM.
+                                    </p>
+                                  ) : (
+                                    <div className="space-y-2">
+                                      {vmMonitors.map((m) => {
+                                        const st = monitorStatuses[m.id];
+                                        const isCheckingMon = Boolean(checkingMonitorIds[m.id]);
+                                        return (
+                                          <div
+                                            key={m.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/60 bg-surface-elevated/40 px-2.5 py-1.5 text-[11px]"
+                                          >
+                                            <div className="min-w-0 space-y-0.5">
+                                              <div className="flex flex-wrap items-center gap-1.5">
+                                                <GitBranch className="h-3 w-3 text-muted-foreground shrink-0" />
+                                                <span className="font-mono font-medium text-foreground">{m.jobName}</span>
+                                                {st && st.lastBuildNumber != null && (
+                                                  <Badge variant={buildResultVariant(st)} className="text-[10px]">
+                                                    #{st.lastBuildNumber}{' '}
+                                                    {st.lastBuildBuilding
+                                                      ? 'BUILDING'
+                                                      : (st.lastBuildResult ?? 'UNKNOWN')}
+                                                  </Badge>
+                                                )}
+                                                {st && st.serviceChecked && (
+                                                  <Badge
+                                                    variant={st.serviceActiveState === 'active' ? 'success' : 'destructive'}
+                                                    className="text-[10px]"
+                                                  >
+                                                    {st.serviceUnit}: {st.serviceActiveState}
+                                                  </Badge>
+                                                )}
+                                              </div>
+                                              {st ? (
+                                                <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground pl-4">
+                                                  <span className="inline-flex items-center gap-1">
+                                                    <Clock className="h-2.5 w-2.5" />
+                                                    {formatRelativeTime(st.lastBuildTimestamp)}
+                                                  </span>
+                                                  <span>· Duration: {formatDurationMs(st.lastBuildDurationMs)}</span>
+                                                  {st.healthChecked && (
+                                                    <span>
+                                                      · Health: {st.healthHealthy ? `OK (${st.healthStatusCode})` : `FAIL (${st.healthStatusCode ?? 'ERR'})`}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              ) : (
+                                                <p className="text-[10px] text-muted-foreground pl-4">
+                                                  Monitor: {m.name} · Bấm Check Build để xem build gần nhất
+                                                </p>
+                                              )}
+                                            </div>
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="h-6 px-2 text-[11px]"
+                                              disabled={isCheckingMon}
+                                              onClick={() => void checkSingleMonitor(m.id)}
+                                            >
+                                              {isCheckingMon ? (
+                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                              ) : (
+                                                <RefreshCw className="h-3 w-3" />
+                                              )}
+                                              Check Build
+                                            </Button>
+                                          </div>
+                                        );
+                                      })}
                                     </div>
                                   )}
                                 </div>
-                                {renderServerActions(vm, false)}
-                              </div>
-                              {vmTest && (
-                                <div className="flex items-center justify-between text-[11px] pl-5 text-muted-foreground">
-                                  <span>{vmTest.reachable ? `${vmTest.osName ?? 'Linux'} (${vmTest.latencyMs} ms)` : vmTest.message}</span>
+
+                                {/* Footer Actions */}
+                                <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-border/60">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs"
+                                    onClick={() => handleSwitch(vm, '/services')}
+                                  >
+                                    <Cpu className="h-3.5 w-3.5 mr-1" />
+                                    {t('servers.servicesLogs')}
+                                  </Button>
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      onClick={() => {
+                                        setEditingServer(vm);
+                                        setModalOpen(true);
+                                      }}
+                                      aria-label={`Edit ${vm.name}`}
+                                      title="Edit VM"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="text-destructive hover:text-destructive"
+                                      onClick={() => setDeleteTarget(vm)}
+                                      aria-label={`Delete ${vm.name}`}
+                                      title="Delete VM"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </div>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        )}
                       </div>
-                    )}
+                      );
+                    })()}
                   </CardContent>
                 </Card>
               );
