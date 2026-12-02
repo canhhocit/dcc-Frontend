@@ -86,7 +86,10 @@ export function getApiBaseUrl(): string {
   if (envUrl !== undefined) {
     return envUrl.replace(/\/+$/, '');
   }
-  return DEFAULT_BASE_URL;
+  if (typeof window !== 'undefined' && window.location.hostname !== '127.0.0.1' && window.location.hostname !== 'localhost') {
+    return '';
+  }
+  return import.meta.env.PROD ? '' : DEFAULT_BASE_URL;
 }
 
 export function buildApiUrl(path: string, query?: Record<string, string | number | boolean | undefined>): string {
