@@ -1,9 +1,9 @@
 import * as React from 'react';
 import {
   Activity,
+  ArrowRight,
   CheckCircle2,
   GitBranch,
-  Globe,
   Loader2,
   Play,
   PlugZap,
@@ -77,6 +77,8 @@ export function CicdPage() {
   const [monitorStatuses, setMonitorStatuses] = React.useState<Record<string, DeployMonitorStatusDto>>({});
   const [verifyingId, setVerifyingId] = React.useState<string | null>(null);
   const [verifyingAll, setVerifyingAll] = React.useState(false);
+  const [autoRefresh, setAutoRefresh] = React.useState(true);
+  const initialVerifiedRef = React.useRef(false);
 
   // Jenkins connection modal
   const [jenkinsModalOpen, setJenkinsModalOpen] = React.useState(false);
@@ -357,6 +359,25 @@ export function CicdPage() {
     }
   }, [monitors, pushToast]);
 
+  // Auto-verify all monitors on first load, and poll while autoRefresh is enabled
+  React.useEffect(() => {
+    if (monitors.length === 0) return;
+    if (!initialVerifiedRef.current) {
+      initialVerifiedRef.current = true;
+      void verifyAllMonitors();
+    }
+  }, [monitors, verifyAllMonitors]);
+
+  React.useEffect(() => {
+    if (!autoRefresh || monitors.length === 0) return;
+    const anyBuilding = Object.values(monitorStatuses).some((s) => s.lastBuildBuilding);
+    const intervalMs = anyBuilding ? 5000 : 15000;
+    const timer = window.setInterval(() => {
+      void verifyAllMonitors();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, monitors.length, monitorStatuses, verifyAllMonitors]);
+
   const jobPrefixes = React.useMemo(() => {
     const counts = new Map<string, number>();
     for (const job of jobs) {
@@ -429,15 +450,26 @@ export function CicdPage() {
             Deploy & Health Monitors ({monitors.length})
           </h2>
           {monitors.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={verifyingAll}
-              onClick={() => void verifyAllMonitors()}
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', verifyingAll && 'animate-spin')} />
-              Verify All
-            </Button>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoRefresh}
+                  onChange={(e) => setAutoRefresh(e.target.checked)}
+                  className="rounded border-border"
+                />
+                Auto-refresh
+              </label>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={verifyingAll}
+                onClick={() => void verifyAllMonitors()}
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', verifyingAll && 'animate-spin')} />
+                Verify All
+              </Button>
+            </div>
           )}
         </div>
 
@@ -452,8 +484,22 @@ export function CicdPage() {
             {monitors.map((m) => {
               const st = monitorStatuses[m.id];
               const isVerifying = verifyingId === m.id;
+              const borderClass = !st
+                ? ''
+                : st.overallStatus === 'HEALTHY'
+                  ? 'border-l-4 border-l-emerald-500'
+                  : st.overallStatus === 'BUILDING'
+                    ? 'border-l-4 border-l-blue-500'
+                    : st.overallStatus === 'DEGRADED'
+                      ? 'border-l-4 border-l-amber-500'
+                      : st.overallStatus === 'FAILED'
+                        ? 'border-l-4 border-l-red-500'
+                        : '';
+              const targetEnvName =
+                remoteEnvs.find((e) => e.id === m.environmentId)?.name ?? m.environmentId;
+
               return (
-                <Card key={m.id}>
+                <Card key={m.id} className={cn(borderClass)}>
                   <CardHeader className="pb-2">
                     <div className="min-w-0">
                       <CardTitle className="flex items-center gap-2 text-sm">
@@ -465,8 +511,8 @@ export function CicdPage() {
                         )}
                       </CardTitle>
                       <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                        Job: {m.jobName}
-                        {m.serviceName ? ` · Service: ${m.serviceName}` : ''}
+                        {m.jobName}
+                        {targetEnvName ? ` → ${targetEnvName}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
@@ -500,62 +546,113 @@ export function CicdPage() {
                       </Button>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-2 text-xs">
+                  <CardContent className="space-y-2.5 text-xs">
                     {!st ? (
-                      <p className="text-muted-foreground">Click Verify to check Jenkins build, VM service, and health endpoint.</p>
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Checking Jenkins build, VM service, and health endpoint...</span>
+                      </div>
                     ) : (
                       <>
-                        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-                          <span>
-                            Build:{' '}
-                            <strong>
-                              {st.lastBuildNumber ? `#${st.lastBuildNumber}` : 'N/A'}{' '}
-                              {st.lastBuildBuilding ? '(BUILDING)' : st.lastBuildResult ?? ''}
-                            </strong>
+                        {/* 3-Stage ArgoCD-style Visual Pipeline */}
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] items-center">
+                          {/* Stage 1: Jenkins Build */}
+                          <div className="rounded-md border border-border bg-background/80 px-2.5 py-2">
+                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                              1. Jenkins Build
+                            </div>
+                            <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+                              <span
+                                className={cn(
+                                  'h-2 w-2 rounded-full shrink-0',
+                                  st.lastBuildBuilding
+                                    ? 'bg-blue-500 animate-pulse'
+                                    : st.lastBuildResult === 'SUCCESS'
+                                      ? 'bg-emerald-500'
+                                      : 'bg-red-500',
+                                )}
+                              />
+                              <span>
+                                {st.lastBuildNumber ? `#${st.lastBuildNumber}` : 'N/A'}{' '}
+                                {st.lastBuildBuilding ? 'BUILDING' : st.lastBuildResult ?? ''}
+                              </span>
+                            </div>
+                          </div>
+
+                          <ArrowRight className="hidden sm:block h-3.5 w-3.5 text-muted-foreground" />
+
+                          {/* Stage 2: VM Service */}
+                          <div className="rounded-md border border-border bg-background/80 px-2.5 py-2">
+                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                              2. VM Service
+                            </div>
+                            {st.serviceChecked ? (
+                              <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+                                <span
+                                  className={cn(
+                                    'h-2 w-2 rounded-full shrink-0',
+                                    st.serviceActiveState === 'active'
+                                      ? 'bg-emerald-500'
+                                      : 'bg-red-500',
+                                  )}
+                                />
+                                <span className="truncate">
+                                  {st.serviceActiveState}/{st.serviceSubState ?? '?'}
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="mt-1 font-mono text-[11px] text-muted-foreground">Not linked</div>
+                            )}
+                          </div>
+
+                          <ArrowRight className="hidden sm:block h-3.5 w-3.5 text-muted-foreground" />
+
+                          {/* Stage 3: Health URL */}
+                          <div className="rounded-md border border-border bg-background/80 px-2.5 py-2">
+                            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                              3. Health URL
+                            </div>
+                            {st.healthChecked ? (
+                              <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+                                <span
+                                  className={cn(
+                                    'h-2 w-2 rounded-full shrink-0',
+                                    st.healthHealthy ? 'bg-emerald-500' : 'bg-red-500',
+                                  )}
+                                />
+                                <span>
+                                  HTTP {st.healthStatusCode ?? 'ERR'} · {st.healthLatencyMs}ms
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="mt-1 font-mono text-[11px] text-muted-foreground">Not configured</div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span className="font-mono truncate">
+                            {st.serviceUnit ?? ''}
+                            {st.serviceActiveSince ? ` · Active since ${st.serviceActiveSince}` : ''}
                           </span>
-                          {st.serviceChecked && (
-                            <span>
-                              VM Service:{' '}
-                              <strong
-                                className={
-                                  st.serviceActiveState === 'active'
-                                    ? 'text-emerald-500'
-                                    : 'text-destructive'
-                                }
-                              >
-                                {st.serviceActiveState}/{st.serviceSubState ?? '?'}
-                              </strong>
-                            </span>
-                          )}
-                          {st.healthChecked && (
-                            <span className="inline-flex items-center gap-1">
-                              <Globe className="h-3 w-3" />
-                              HTTP{' '}
-                              <strong
-                                className={st.healthHealthy ? 'text-emerald-500' : 'text-destructive'}
-                              >
-                                {st.healthStatusCode ?? 'ERR'} ({st.healthLatencyMs}ms)
-                              </strong>
-                            </span>
+                          {st.lastBuildNumber && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 text-[11px]"
+                              onClick={() =>
+                                setConsoleTarget({
+                                  connId: m.jenkinsConnectionId,
+                                  jobName: m.jobName,
+                                  buildNumber: st.lastBuildNumber!,
+                                })
+                              }
+                            >
+                              <Terminal className="h-3 w-3" />
+                              Console #{st.lastBuildNumber}
+                            </Button>
                           )}
                         </div>
-                        {st.lastBuildNumber && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-[11px]"
-                            onClick={() =>
-                              setConsoleTarget({
-                                connId: m.jenkinsConnectionId,
-                                jobName: m.jobName,
-                                buildNumber: st.lastBuildNumber!,
-                              })
-                            }
-                          >
-                            <Terminal className="h-3 w-3" />
-                            View Build #{st.lastBuildNumber} Console
-                          </Button>
-                        )}
                       </>
                     )}
                   </CardContent>
