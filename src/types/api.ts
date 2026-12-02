@@ -535,3 +535,64 @@ export interface ArgoCdSyncResultDto {
   synced: boolean;
   message: string;
 }
+
+// 12. Cloud Apps
+export type CloudProvider = 'VERCEL' | 'RENDER' | 'NEON' | 'SUPABASE';
+export type CloudLayer = 'FE' | 'BE' | 'DB';
+
+export interface CloudConnectionDto {
+  id: string;
+  name: string;
+  provider: CloudProvider;
+  layer: CloudLayer;
+  baseUrl: string;
+  projectRef: string | null;
+  healthCheckUrl: string | null;
+  hasToken: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CloudConnectionUpsertRequest {
+  name: string;
+  provider: CloudProvider;
+  layer: CloudLayer;
+  baseUrl: string;
+  projectRef?: string;
+  apiToken?: string;
+  healthCheckUrl?: string;
+}
+
+export interface CloudConnectionTestRequest extends Partial<CloudConnectionUpsertRequest> {
+  connectionId?: string;
+}
+
+export interface CloudConnectionTestResultDto {
+  reachable: boolean;
+  latencyMs: number;
+  message: string;
+}
+
+export interface CloudResourceDto {
+  id: string;
+  connectionId: string;
+  connectionName: string;
+  provider: CloudProvider;
+  layer: CloudLayer;
+  name: string;
+  status: string;
+  url: string | null;
+  branch: string | null;
+  commit: string | null;
+  region: string | null;
+  updatedAt: string | null;
+  details: string | null;
+  redeployable: boolean;
+}
+
+export interface CloudActionResultDto {
+  connectionId: string;
+  resourceId: string;
+  success: boolean;
+  message: string;
+}

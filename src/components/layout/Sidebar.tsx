@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   Activity,
+  Cloud,
   Container,
   Cpu,
   GitBranch,
@@ -24,6 +25,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: '/servers', labelKey: 'nav.servers', icon: Server, end: false },
   { to: '/services', labelKey: 'nav.services', icon: Cpu, end: false },
   { to: '/cicd', labelKey: 'nav.cicd', icon: GitBranch, end: false },
+  { to: '/cloud-apps', labelKey: 'nav.cloudApps', icon: Cloud, end: false },
   { to: '/argocd', labelKey: 'nav.argocd', icon: GitMerge, end: false },
   { to: '/docker', labelKey: 'nav.docker', icon: Container, end: false },
   { to: '/logs', labelKey: 'nav.logs', icon: ScrollText, end: false },

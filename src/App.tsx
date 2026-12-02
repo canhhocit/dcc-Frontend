@@ -13,6 +13,7 @@ import { OverviewPage } from '@/pages/OverviewPage';
 import { LogsPage } from '@/pages/LogsPage';
 import { AuditPage } from '@/pages/AuditPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { CloudAppsPage } from '@/pages/CloudAppsPage';
 
 export function AppRoutes() {
   return (
@@ -22,6 +23,7 @@ export function AppRoutes() {
         <Route path="/servers" element={<ServersPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/cicd" element={<CicdPage />} />
+        <Route path="/cloud-apps" element={<CloudAppsPage />} />
         <Route path="/argocd" element={<ArgoCdPage />} />
         <Route path="/docker" element={<DockerPage />} />
         <Route path="/containers" element={<Navigate to="/docker?tab=containers" replace />} />

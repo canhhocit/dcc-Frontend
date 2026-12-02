@@ -13,6 +13,12 @@ import type {
   ContainerLogsResponse,
   ContainerStats,
   ContainerSummary,
+  CloudActionResultDto,
+  CloudConnectionDto,
+  CloudConnectionTestRequest,
+  CloudConnectionTestResultDto,
+  CloudConnectionUpsertRequest,
+  CloudResourceDto,
   DeployMonitorDto,
   DeployMonitorStatusDto,
   DeployMonitorUpsertRequest,
@@ -391,5 +397,45 @@ export const apiClient = {
     request<ArgoCdSyncResultDto>(
       `/api/v1/argocd/connections/${encodeURIComponent(connectionId)}/sync`,
       { method: 'POST', query: { app: appName } },
+    ),
+
+  // Cloud Apps (Vercel, Render, Neon, Supabase)
+  getCloudConnections: (filters?: { layer?: string; provider?: string }) =>
+    request<CloudConnectionDto[]>('/api/v1/cloud/connections', { query: filters }),
+  getCloudResources: (filters?: { layer?: string; provider?: string }) =>
+    request<CloudResourceDto[]>('/api/v1/cloud/resources', { query: filters }),
+  createCloudConnection: (payload: CloudConnectionUpsertRequest) =>
+    request<CloudConnectionDto>('/api/v1/cloud/connections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateCloudConnection: (id: string, payload: CloudConnectionUpsertRequest) =>
+    request<CloudConnectionDto>(`/api/v1/cloud/connections/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteCloudConnection: (id: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/v1/cloud/connections/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  testCloudConnection: (payload: CloudConnectionTestRequest) => {
+    const path = payload.connectionId
+      ? `/api/v1/cloud/connections/${encodeURIComponent(payload.connectionId)}/test`
+      : '/api/v1/cloud/connections/test';
+    return request<CloudConnectionTestResultDto>(path, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  redeployCloudResource: (connectionId: string, resourceId: string) =>
+    request<CloudActionResultDto>(
+      `/api/v1/cloud/connections/${encodeURIComponent(connectionId)}/resources/${encodeURIComponent(resourceId)}/redeploy`,
+      { method: 'POST' },
+    ),
+  checkCloudHealth: (connectionId: string) =>
+    request<CloudConnectionTestResultDto>(
+      `/api/v1/cloud/connections/${encodeURIComponent(connectionId)}/health-check`,
+      { method: 'POST' },
     ),
 };

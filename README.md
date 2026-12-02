@@ -15,6 +15,8 @@ Phiên bản: `0.1.0`
 - Quản lý systemd service và journalctl trên máy remote.
 - Jenkins connection, job/build, live console và deployment monitor.
 - ArgoCD connection, application health/sync status và trigger sync.
+- Cloud Apps: tổng hợp Vercel, Render, Neon và Supabase theo nhóm FE/BE/DB, bao gồm
+  trạng thái resource, health-check và redeploy Vercel/Render.
 - Container log snapshot và live stream với search, filter và auto-scroll.
 - Audit history với bộ lọc action/status và phân trang.
 - Cài đặt hệ thống, theme và chuyển đổi giao diện English/Vietnamese.
@@ -92,6 +94,7 @@ Trong development, `/api` được forward tới `http://127.0.0.1:8080`.
 | `/docker` | Container, image, volume và Docker Hub |
 | `/logs` | Container log snapshot và SSE |
 | `/cicd` | Jenkins và deployment monitors |
+| `/cloud-apps` | Kết nối và resource cloud FE/BE/DB |
 | `/argocd` | ArgoCD applications và sync |
 | `/audit` | Lịch sử audit |
 | `/settings` | Cài đặt, theme và ngôn ngữ |
