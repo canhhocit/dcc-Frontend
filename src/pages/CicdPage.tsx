@@ -9,6 +9,7 @@ import {
   PlugZap,
   Plus,
   RefreshCw,
+  Search,
   Terminal,
   Trash2,
   XCircle,
@@ -68,10 +69,14 @@ export function CicdPage() {
   const [selectedConnId, setSelectedConnId] = React.useState<string>('');
   const [jobs, setJobs] = React.useState<JenkinsJobDto[]>([]);
   const [jobsLoading, setJobsLoading] = React.useState(false);
+  const [jobSearch, setJobSearch] = React.useState('');
+  const [jobStatusFilter, setJobStatusFilter] = React.useState<'all' | 'success' | 'failed' | 'building'>('all');
+  const [selectedPrefix, setSelectedPrefix] = React.useState<string>('all');
 
   const [monitors, setMonitors] = React.useState<DeployMonitorDto[]>([]);
   const [monitorStatuses, setMonitorStatuses] = React.useState<Record<string, DeployMonitorStatusDto>>({});
   const [verifyingId, setVerifyingId] = React.useState<string | null>(null);
+  const [verifyingAll, setVerifyingAll] = React.useState(false);
 
   // Jenkins connection modal
   const [jenkinsModalOpen, setJenkinsModalOpen] = React.useState(false);
@@ -326,6 +331,66 @@ export function CicdPage() {
     };
   }, [consoleTarget, pushToast]);
 
+  const verifyAllMonitors = React.useCallback(async () => {
+    if (monitors.length === 0) return;
+    setVerifyingAll(true);
+    try {
+      const entries = await Promise.all(
+        monitors.map(async (m) => {
+          const st = await apiClient.getDeployMonitorStatus(m.id);
+          return [m.id, st] as const;
+        }),
+      );
+      setMonitorStatuses((prev) => {
+        const next = { ...prev };
+        for (const [id, st] of entries) next[id] = st;
+        return next;
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Verify all failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'error',
+      });
+    } finally {
+      setVerifyingAll(false);
+    }
+  }, [monitors, pushToast]);
+
+  const jobPrefixes = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const job of jobs) {
+      const dash = job.name.indexOf('-');
+      const under = job.name.indexOf('_');
+      const sep = dash > 0 && under > 0 ? Math.min(dash, under) : Math.max(dash, under);
+      const prefix = sep > 0 ? job.name.slice(0, sep) : 'other';
+      counts.set(prefix, (counts.get(prefix) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .filter(([, count]) => count >= 2)
+      .sort((a, b) => a[0].localeCompare(b[0]));
+  }, [jobs]);
+
+  const filteredJobs = React.useMemo(() => {
+    const q = jobSearch.trim().toLowerCase();
+    return jobs.filter((job) => {
+      const statusLabel = (
+        job.lastBuildBuilding ? 'BUILDING' : job.lastBuildResult ?? 'IDLE'
+      ).toUpperCase();
+      if (jobStatusFilter === 'success' && statusLabel !== 'SUCCESS') return false;
+      if (jobStatusFilter === 'failed' && statusLabel !== 'FAILURE' && statusLabel !== 'ABORTED') return false;
+      if (jobStatusFilter === 'building' && statusLabel !== 'BUILDING') return false;
+      if (selectedPrefix !== 'all') {
+        const lower = job.name.toLowerCase();
+        if (!lower.startsWith(`${selectedPrefix.toLowerCase()}-`) && !lower.startsWith(`${selectedPrefix.toLowerCase()}_`)) {
+          return false;
+        }
+      }
+      if (q && !job.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [jobs, jobSearch, jobStatusFilter, selectedPrefix]);
+
   return (
     <div className="space-y-6">
       {/* Top Toolbar */}
@@ -358,10 +423,23 @@ export function CicdPage() {
 
       {/* Deploy Monitors */}
       <div className="space-y-3">
-        <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          <Activity className="h-3.5 w-3.5" />
-          Deploy & Health Monitors ({monitors.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <Activity className="h-3.5 w-3.5" />
+            Deploy & Health Monitors ({monitors.length})
+          </h2>
+          {monitors.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={verifyingAll}
+              onClick={() => void verifyAllMonitors()}
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', verifyingAll && 'animate-spin')} />
+              Verify All
+            </Button>
+          )}
+        </div>
 
         {monitors.length === 0 ? (
           <EmptyState
@@ -549,25 +627,90 @@ export function CicdPage() {
           />
         ) : (
           <Card className="overflow-hidden">
+            {/* Job Search, Status Filter & Prefix Groups */}
+            <div className="space-y-2 border-b border-border bg-surface-elevated/30 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    value={jobSearch}
+                    onChange={(e) => setJobSearch(e.target.value)}
+                    placeholder={`Search ${jobs.length} jobs (e.g. manage-wifi, dnt-hub)...`}
+                    className="h-8 pl-8 text-xs font-mono"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(['all', 'success', 'failed', 'building'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setJobStatusFilter(st)}
+                      className={cn(
+                        'rounded px-2.5 py-1 text-[11px] font-medium capitalize transition-colors',
+                        jobStatusFilter === st
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-muted text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {jobPrefixes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground mr-1">
+                    Groups:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPrefix('all')}
+                    className={cn(
+                      'rounded border px-2 py-0.5 font-mono text-[10px] transition-colors',
+                      selectedPrefix === 'all'
+                        ? 'border-primary bg-primary/10 text-primary font-medium'
+                        : 'border-border text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    All ({jobs.length})
+                  </button>
+                  {jobPrefixes.map(([prefix, count]) => (
+                    <button
+                      key={prefix}
+                      type="button"
+                      onClick={() => setSelectedPrefix(selectedPrefix === prefix ? 'all' : prefix)}
+                      className={cn(
+                        'rounded border px-2 py-0.5 font-mono text-[10px] transition-colors',
+                        selectedPrefix === prefix
+                          ? 'border-primary bg-primary/10 text-primary font-medium'
+                          : 'border-border text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {prefix} ({count})
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-border bg-surface-elevated/60 text-[11px] font-medium text-muted-foreground">
-                    <th className="px-4 py-2.5">Job Name</th>
+                    <th className="px-4 py-2.5">Job Name ({filteredJobs.length})</th>
                     <th className="px-4 py-2.5">Last Build</th>
                     <th className="px-4 py-2.5">Status</th>
                     <th className="px-4 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {jobs.length === 0 ? (
+                  {filteredJobs.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">
-                        {jobsLoading ? 'Loading Jenkins jobs...' : 'No jobs returned.'}
+                        {jobsLoading ? 'Loading Jenkins jobs...' : 'No matching jobs.'}
                       </td>
                     </tr>
                   ) : (
-                    jobs.map((job) => {
+                    filteredJobs.map((job) => {
                       const statusLabel = job.lastBuildBuilding
                         ? 'BUILDING'
                         : job.lastBuildResult ?? (job.inQueue ? 'QUEUED' : 'IDLE');

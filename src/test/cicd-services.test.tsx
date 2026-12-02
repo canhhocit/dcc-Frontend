@@ -107,7 +107,7 @@ describe('CicdPage and ServicesPage', () => {
     );
 
     expect(await screen.findByText('DCDR Backend')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Verify/i }));
+    await user.click(screen.getByRole('button', { name: /^Verify$/i }));
     await waitFor(() => expect(verifySpy).toHaveBeenCalledWith('m-1'));
     expect(await screen.findByText('HEALTHY')).toBeInTheDocument();
     expect(screen.getByText('active/running')).toBeInTheDocument();
