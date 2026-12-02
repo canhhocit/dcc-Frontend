@@ -21,8 +21,18 @@ pipeline {
         stage('Install & Build') {
             steps {
                 sh '''
-                    npm ci --prefer-offline --no-audit
-                    npm run build
+                    if command -v npm >/dev/null 2>&1; then
+                        npm ci --prefer-offline --no-audit
+                        npm run build
+                    else
+                        docker run --rm --memory=768m --cpus=1 \
+                            -e NODE_OPTIONS="--max-old-space-size=512" \
+                            -e VITE_API_BASE_URL="" \
+                            -v "$PWD":/app \
+                            -w /app \
+                            node:20-alpine \
+                            sh -c "npm ci --no-audit && npm run build"
+                    fi
                 '''
             }
         }
