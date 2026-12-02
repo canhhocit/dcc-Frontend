@@ -60,6 +60,12 @@ const PROVIDER_HELP: Record<CloudProvider, TranslationKey> = {
   NEON: 'cloud.tokenHelpNeon',
   SUPABASE: 'cloud.tokenHelpSupabase',
 };
+const TOKEN_PORTAL_URLS: Record<CloudProvider, string> = {
+  VERCEL: 'https://vercel.com/account/tokens',
+  RENDER: 'https://dashboard.render.com/u/settings#api-keys',
+  NEON: 'https://console.neon.tech/app/settings/api-keys',
+  SUPABASE: 'https://supabase.com/dashboard/account/tokens',
+};
 
 function statusKind(status: string): 'healthy' | 'building' | 'failed' | 'muted' {
   const normalized = status.toUpperCase().replace(/[\s-]/g, '_');
@@ -705,6 +711,18 @@ export function CloudAppsPage() {
                 >
                   {showToken ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
                 </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-muted-foreground">
+                <span>{t(PROVIDER_HELP[form.provider])}</span>
+                <a
+                  href={TOKEN_PORTAL_URLS[form.provider]}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-0.5 font-medium text-primary hover:underline"
+                >
+                  {t('cloud.getTokenLink')}
+                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                </a>
               </div>
             </FormField>
             <FormField label={t('cloud.healthUrl')} htmlFor="cloud-health-url" optional>
