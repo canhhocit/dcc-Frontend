@@ -500,7 +500,7 @@ export function ServersPage() {
         {isActive ? (
           <Button variant="outline" size="sm" disabled>
             <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
-            Active
+            {lang === 'vi' ? 'Đang chọn' : 'Active'}
           </Button>
         ) : (
           <Button
@@ -509,7 +509,7 @@ export function ServersPage() {
             onClick={() => handleSwitch(server)}
             aria-label={`Switch to ${server.name}`}
           >
-            Switch
+            {lang === 'vi' ? 'Chuyển' : 'Switch'}
           </Button>
         )}
 
@@ -537,7 +537,7 @@ export function ServersPage() {
               ) : (
                 <Activity className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              VM Telemetry
+              {lang === 'vi' ? 'Thông số VM' : 'VM Telemetry'}
             </Button>
             <Button
               variant="outline"
@@ -705,14 +705,18 @@ export function ServersPage() {
       <div className="space-y-3">
         <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <Server className="h-3.5 w-3.5" aria-hidden="true" />
-          Remote SSH Hosts & VMs ({remoteServers.length})
+          {lang === 'vi' ? 'Máy chủ SSH & VM từ xa' : 'Remote SSH Hosts & VMs'} ({remoteServers.length})
         </h2>
 
         {remoteServers.length === 0 ? (
           <EmptyState
             icon={<Server className="h-4 w-4" />}
-            title="No remote SSH servers configured"
-            description="Add an Ubuntu or Linux server with a public IP and SSH credentials to monitor host metrics, discover internal VMs, and stream live logs."
+            title={lang === 'vi' ? 'Chưa cấu hình máy chủ SSH từ xa' : 'No remote SSH servers configured'}
+            description={
+              lang === 'vi'
+                ? 'Thêm máy chủ Ubuntu/Linux có IP và thông tin SSH để theo dõi tài nguyên, tìm VM nội bộ và xem log.'
+                : 'Add an Ubuntu or Linux server with a public IP and SSH credentials to monitor host metrics, discover internal VMs, and stream live logs.'
+            }
             action={
               <Button
                 size="sm"
@@ -1028,7 +1032,7 @@ export function ServersPage() {
                             ) : (
                               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                             )}
-                            <span>Virtual Machines ({childVms.length})</span>
+                            <span>{lang === 'vi' ? 'Máy ảo (VM)' : 'Virtual Machines'} ({childVms.length})</span>
                             <span className="ml-1 font-normal normal-case text-[10px] text-muted-foreground/80">
                               · {isVmsCollapsed ? (lang === 'vi' ? 'Hiện' : 'Show') : (lang === 'vi' ? 'Ẩn' : 'Hide')}
                             </span>
@@ -1168,7 +1172,7 @@ export function ServersPage() {
                                   <div className="flex items-center justify-between">
                                     <span className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
                                       <Hammer className="h-3 w-3" />
-                                      Latest Build Status
+                                      {lang === 'vi' ? 'Trạng thái Build gần nhất' : 'Latest Build Status'}
                                     </span>
                                     {vmMonitors.length === 0 && (
                                       <button
@@ -1176,7 +1180,7 @@ export function ServersPage() {
                                         onClick={() => handleSwitch(vm, '/cicd')}
                                         className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                                       >
-                                        Link Jenkins Monitor
+                                        {lang === 'vi' ? 'Gắn Jenkins Monitor' : 'Link Jenkins Monitor'}
                                         <ExternalLink className="h-3 w-3" />
                                       </button>
                                     )}
@@ -1184,7 +1188,9 @@ export function ServersPage() {
 
                                   {vmMonitors.length === 0 ? (
                                     <p className="text-[11px] text-muted-foreground">
-                                      Chưa gắn Deploy Monitor cho VM này. Vào CI/CD để liên kết Jenkins job với VM.
+                                      {lang === 'vi'
+                                        ? 'Chưa gắn Deploy Monitor cho VM này. Vào CI/CD để liên kết Jenkins job với VM.'
+                                        : 'No Deploy Monitor linked to this VM. Go to CI/CD to link a Jenkins job.'}
                                     </p>
                                   ) : (
                                     <div className="space-y-2">
@@ -1232,7 +1238,9 @@ export function ServersPage() {
                                                 </div>
                                               ) : (
                                                 <p className="text-[10px] text-muted-foreground pl-4">
-                                                  Monitor: {m.name} · Bấm Check Build để xem build gần nhất
+                                                  {lang === 'vi'
+                                                    ? `Monitor: ${m.name} · Bấm Kiểm tra Build để xem build gần nhất`
+                                                    : `Monitor: ${m.name} · Click Check Build to view latest build`}
                                                 </p>
                                               )}
                                             </div>
@@ -1248,7 +1256,7 @@ export function ServersPage() {
                                               ) : (
                                                 <RefreshCw className="h-3 w-3" />
                                               )}
-                                              Check Build
+                                              {lang === 'vi' ? 'Kiểm tra Build' : 'Check Build'}
                                             </Button>
                                           </div>
                                         );
@@ -1267,7 +1275,7 @@ export function ServersPage() {
                                       onClick={() => handleSwitch(vm, '/')}
                                     >
                                       <Activity className="h-3.5 w-3.5 mr-1" />
-                                      Overview
+                                      {lang === 'vi' ? 'Tổng quan' : 'Overview'}
                                     </Button>
                                     <Button
                                       variant="ghost"
