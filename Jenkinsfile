@@ -21,17 +21,22 @@ pipeline {
         stage('Install & Build') {
             steps {
                 sh '''
+                    set -e
                     if command -v npm >/dev/null 2>&1; then
                         npm ci --prefer-offline --no-audit
                         npm run build
                     else
-                        docker run --rm --memory=768m --cpus=1 \
+                        CID=$(docker create --memory=768m --cpus=1 \
                             -e NODE_OPTIONS="--max-old-space-size=512" \
                             -e VITE_API_BASE_URL="" \
-                            -v "$PWD":/app \
                             -w /app \
                             node:20-alpine \
-                            sh -c "npm ci --no-audit && npm run build"
+                            sh -c "npm ci --no-audit && npm run build")
+                        trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
+                        docker cp "$PWD"/. "$CID":/app
+                        docker start -a "$CID"
+                        rm -rf dist
+                        docker cp "$CID":/app/dist ./dist
                     fi
                 '''
             }
