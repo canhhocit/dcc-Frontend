@@ -8,6 +8,7 @@ import type {
   ArgoCdTestResultDto,
   ArgoCdUpsertRequest,
   AuditPage,
+  BackupScope,
   ContainerActionResult,
   ContainerDetail,
   ContainerLogsResponse,
@@ -33,6 +34,7 @@ import type {
   EnvironmentTestRequest,
   EnvironmentTestResultDto,
   EnvironmentUpsertRequest,
+  ExcelImportResultDto,
   ImagePullResult,
   ImageRemoveResult,
   ImportDiscoveredVmRequest,
@@ -438,4 +440,32 @@ export const apiClient = {
       `/api/v1/cloud/connections/${encodeURIComponent(connectionId)}/health-check`,
       { method: 'POST' },
     ),
+
+  // Excel Backup & Migration
+  exportExcelBackup: async (scopes: BackupScope[], includeSecrets: boolean): Promise<Blob> => {
+    const url = buildApiUrl('/api/v1/backup/excel', {
+      scopes: scopes.join(','),
+      includeSecrets,
+    });
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new ApiClientError(`Export failed (HTTP ${res.status})`, res.status);
+    }
+    return res.blob();
+  },
+  importExcelBackup: async (file: File, overwrite: boolean): Promise<ExcelImportResultDto> => {
+    const url = buildApiUrl('/api/v1/backup/excel/import', { overwrite });
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(url, { method: 'POST', body: formData });
+    const payload = (await res.json()) as ApiResponse<ExcelImportResultDto>;
+    if (!res.ok || !payload.success || !payload.data) {
+      throw new ApiClientError(
+        payload.error?.message || `Import failed (HTTP ${res.status})`,
+        res.status,
+        payload.error?.code,
+      );
+    }
+    return payload.data;
+  },
 };

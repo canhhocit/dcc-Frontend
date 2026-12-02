@@ -596,3 +596,19 @@ export interface CloudActionResultDto {
   success: boolean;
   message: string;
 }
+
+export type BackupScope = 'SERVERS' | 'CICD' | 'ARGOCD' | 'CLOUD';
+
+export interface ExcelImportScopeSummary {
+  imported: number;
+  updated: number;
+  skipped: number;
+}
+
+export interface ExcelImportResultDto {
+  imported: number;
+  updated: number;
+  skipped: number;
+  details: Record<string, ExcelImportScopeSummary>;
+  warnings: string[];
+}

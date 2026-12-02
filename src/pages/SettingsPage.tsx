@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CheckCircle2, Loader2, Plug, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
+import { CheckCircle2, Download, FileSpreadsheet, Loader2, Plug, RotateCcw, Save, SlidersHorizontal, Upload } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useLanguage, type AppLanguage } from '@/contexts/LanguageContext';
@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StatusBadge } from '@/components/common/StatusBadge';
-import type { AppSettings, IntegrationStatus, ThemePreference } from '@/types/api';
+import type { AppSettings, BackupScope, ExcelImportResultDto, IntegrationStatus, ThemePreference } from '@/types/api';
 
 interface SettingsFormState {
   metricsIntervalSeconds: string;
@@ -86,6 +86,19 @@ export function SettingsPage() {
   const [validationErrors, setValidationErrors] = React.useState<ValidationErrors>({});
   const [saving, setSaving] = React.useState(false);
   const [savedNotice, setSavedNotice] = React.useState(false);
+
+  const [exportScopes, setExportScopes] = React.useState<BackupScope[]>([
+    'SERVERS',
+    'CICD',
+    'ARGOCD',
+    'CLOUD',
+  ]);
+  const [includeSecrets, setIncludeSecrets] = React.useState(true);
+  const [exporting, setExporting] = React.useState(false);
+  const [importFile, setImportFile] = React.useState<File | null>(null);
+  const [overwriteImport, setOverwriteImport] = React.useState(false);
+  const [importing, setImporting] = React.useState(false);
+  const [importResult, setImportResult] = React.useState<ExcelImportResultDto | null>(null);
 
   const loadData = React.useCallback(async () => {
     setError(null);
@@ -413,6 +426,188 @@ export function SettingsPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Backup & Migration (Excel) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('backup.title')}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">{t('backup.desc')}</p>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-foreground">{t('backup.scopeLabel')}</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {(
+                [
+                  { id: 'SERVERS', label: t('backup.scopeServers') },
+                  { id: 'CICD', label: t('backup.scopeCicd') },
+                  { id: 'ARGOCD', label: t('backup.scopeArgocd') },
+                  { id: 'CLOUD', label: t('backup.scopeCloud') },
+                ] as const
+              ).map((scope) => {
+                const checked = exportScopes.includes(scope.id);
+                return (
+                  <label
+                    key={scope.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-surface-elevated/40 px-3 py-2 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => {
+                        setExportScopes((prev) =>
+                          e.target.checked
+                            ? [...prev, scope.id]
+                            : prev.filter((item) => item !== scope.id),
+                        );
+                      }}
+                    />
+                    <span>{scope.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={includeSecrets}
+                onChange={(e) => setIncludeSecrets(e.target.checked)}
+              />
+              <span>{t('backup.includeSecrets')}</span>
+            </label>
+            {includeSecrets && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                {t('backup.secretsWarning')}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={exporting || exportScopes.length === 0}
+              onClick={() => {
+                void (async () => {
+                  setExporting(true);
+                  try {
+                    const blob = await apiClient.exportExcelBackup(exportScopes, includeSecrets);
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `dcc-backup-${new Date().toISOString().slice(0, 10)}.xlsx`;
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    URL.revokeObjectURL(url);
+                    pushToast({
+                      title: 'Excel exported',
+                      description: `Scopes: ${exportScopes.join(', ')}`,
+                      variant: 'success',
+                    });
+                  } catch (err) {
+                    pushToast({
+                      title: 'Export failed',
+                      description: err instanceof Error ? err.message : 'Unable to export Excel',
+                      variant: 'error',
+                    });
+                  } finally {
+                    setExporting(false);
+                  }
+                })();
+              }}
+            >
+              {exporting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {exporting ? t('backup.exporting') : t('backup.exportBtn')}
+            </Button>
+          </div>
+
+          <div className="space-y-3 border-t border-border pt-4">
+            <p className="text-xs font-medium text-foreground">{t('backup.importTitle')}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                onChange={(e) => {
+                  setImportFile(e.target.files?.[0] ?? null);
+                  setImportResult(null);
+                }}
+                className="text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-accent"
+              />
+              <Button
+                type="button"
+                disabled={importing}
+                onClick={() => {
+                  if (!importFile) {
+                    pushToast({ title: t('backup.selectFile'), variant: 'error' });
+                    return;
+                  }
+                  void (async () => {
+                    setImporting(true);
+                    try {
+                      const res = await apiClient.importExcelBackup(importFile, overwriteImport);
+                      setImportResult(res);
+                      pushToast({
+                        title: 'Excel imported',
+                        description: `Imported ${res.imported}, updated ${res.updated}, skipped ${res.skipped}`,
+                        variant: 'success',
+                      });
+                    } catch (err) {
+                      pushToast({
+                        title: 'Import failed',
+                        description: err instanceof Error ? err.message : 'Unable to import Excel',
+                        variant: 'error',
+                      });
+                    } finally {
+                      setImporting(false);
+                    }
+                  })();
+                }}
+              >
+                {importing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {importing ? t('backup.importing') : t('backup.importBtn')}
+              </Button>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={overwriteImport}
+                onChange={(e) => setOverwriteImport(e.target.checked)}
+              />
+              <span>{t('backup.overwrite')}</span>
+            </label>
+            {importResult && (
+              <div className="rounded-md border border-border bg-surface-elevated/40 p-3 text-xs">
+                <p className="font-medium text-foreground">
+                  Imported: {importResult.imported} · Updated: {importResult.updated} · Skipped: {importResult.skipped}
+                </p>
+                {importResult.warnings.length > 0 && (
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-600 dark:text-amber-400">
+                    {importResult.warnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Integrations & Extensibility Roadmap */}
       <Card>
