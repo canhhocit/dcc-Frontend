@@ -1,108 +1,158 @@
-# DevOps Control Center — Frontend (`dcc-frontend`)
+# DevOps Control Center - Frontend
 
-Web console for the **DevOps Control Center (DCC)** — a lightweight, local-first developer workstation dashboard for monitoring host resources, managing Docker containers and images, inspecting live container logs, reviewing audit history, and configuring application settings.
+Giao diện web React cho DevOps Control Center (DCC), hỗ trợ giám sát hệ thống,
+quản lý Docker, vận hành máy Linux từ xa, Jenkins, ArgoCD và xem audit log.
 
-## Tech Stack
+Phiên bản: `0.1.0`
 
-- **Framework:** React 18 + TypeScript 5 + Vite 6
-- **Styling & UI:** Tailwind CSS 3, Radix UI primitives (`@radix-ui/react-dialog`, `@radix-ui/react-switch`), `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`
-- **Routing:** React Router v6
-- **Charts:** Lightweight memoized SVG sparkline charts (`src/components/charts/SparklineChart.tsx`)
-- **Testing:** Vitest, React Testing Library, `@testing-library/jest-dom`, `@testing-library/user-event`, `jsdom`
+## Tính năng
 
-## Features
+- Tổng quan realtime: CPU, RAM, disk, network và lịch sử telemetry bằng SSE.
+- Quản lý container và image Docker trong cùng một màn hình `/docker`.
+- Docker volumes, tìm kiếm Docker Hub, inspect container và lifecycle action.
+- SSH environment: thêm, test, sửa và xóa máy Linux/Ubuntu.
+- Chuyển môi trường local/remote mà không reload toàn bộ application.
+- Quản lý systemd service và journalctl trên máy remote.
+- Jenkins connection, job/build, live console và deployment monitor.
+- ArgoCD connection, application health/sync status và trigger sync.
+- Container log snapshot và live stream với search, filter và auto-scroll.
+- Audit history với bộ lọc action/status và phân trang.
+- Cài đặt hệ thống, theme và chuyển đổi giao diện English/Vietnamese.
 
-- **System Overview (`/`)**
-  - Live CPU, Memory, Disk, and Network RX/TX KPI cards with real-time Server-Sent Events (`GET /api/v1/system/metrics/stream`) and SVG sparkline history.
-  - Host hardware & OS details card, mounted disk volumes breakdown table, Docker Engine summary card, and integrations status panel.
-  - Non-blocking degraded banner when Docker Engine is offline so host telemetry continues uninterrupted.
-- **Servers / Remote SSH Environments (`/servers` & TopBar Switcher)**
-  - Add, test, edit, and delete remote Ubuntu/Linux SSH servers (`Public IP/Host`, custom `Port`, `Username`, and `Password`, `SSH Key Path`, or `Private Key` + optional passphrase).
-  - **Test Connection** probes OS, kernel, Docker availability, latency, and pins the server's SHA-256 SSH host key fingerprint (TOFU).
-  - **Environment Switcher** in the TopBar switches all Overview, Containers, Images, and Logs views between `Local Machine` and any saved SSH server.
-- **VM Services & Journalctl (`/services`)**
-  - Lists `systemd` units on the selected remote Linux server/VM (including VMs behind an SSH Jump Host), displays PID/Memory/Active state, and streams live `journalctl -f` logs over SSE.
-- **CI/CD & Deploy Monitors (`/cicd`)**
-  - Connects to Jenkins servers (with encrypted API tokens), lists jobs, triggers builds with confirmation, polls live build console output, and verifies **Jenkins Build + VM `systemd` Service + HTTP Health URL** in one view.
-- **ArgoCD GitOps (`/argocd`)**
-  - Connects to ArgoCD servers (Bearer token encrypted at rest), inspects application `Sync` & `Health` status, and triggers GitOps sync with confirmation.
-- **Containers (`/containers`)**
-  - Search by name, image, or short ID; filter by state (`All`, `Running`, `Stopped`) with live counts.
-  - Live CPU and memory statistics for running containers.
-  - Lifecycle actions: Start (immediate), Stop and Restart (guarded by confirmation modals).
-  - Slide-over Container Detail Drawer displaying mounts, ports, networks, environment variable keys (values redacted by backend), and labels.
-- **Images (`/images`)**
-  - Search local Docker images by repository, tag, or short ID.
-  - Pull Image modal with strict client-side image reference validation and command output preview.
-  - Remove Image confirmation modal with optional `force` removal flag.
-- **Centralized Log Viewer (`/logs`)**
-  - Container selector (supports deep links via `/logs?container=<id>`), tail line limit selector, and static tail fetch.
-  - Live SSE log streaming (`GET /api/v1/logs/containers/{id}/stream`) with Connect, Pause/Resume (buffers incoming lines), and Disconnect controls.
-  - Client-side keyword search, stream filtering (`all`, `stdout`, `stderr`), auto-scroll toggle, line-wrap toggle, copy-to-clipboard, clear, and a bounded 2,000-line in-memory buffer.
-- **Audit History (`/audit`)**
-  - Paginated table of recorded backend operations with action and status (`SUCCESS` / `FAILED`) filtering.
-- **Settings & Integrations (`/settings`)**
-  - Persisted configuration form (`metricsIntervalSeconds`, `metricsHistorySize`, `defaultLogTail`, `dockerCommandTimeoutSeconds`, `dockerCliPath`, `theme`) with client-side validation and Dark / Light / System theme synchronization.
-  - Integrations roadmap showing active local providers and planned Jenkins (Phase 4) and ArgoCD (Phase 5) slots.
+## Công nghệ
 
-## Prerequisites
+| Thành phần | Công nghệ |
+| --- | --- |
+| UI framework | React 18 |
+| Ngôn ngữ | TypeScript 5 |
+| Build tool | Vite 6 |
+| Styling | Tailwind CSS 3 |
+| Component primitives | Radix UI |
+| Routing | React Router 6 |
+| Icons | Lucide React |
+| Test | Vitest, Testing Library, jsdom |
 
-- **Node.js** 20+ (tested on Node v22)
-- **npm** 10+
-- Running **`dcc-backend`** instance on `http://127.0.0.1:8080` (optional for unit tests, required for live data)
+## Yêu cầu
 
-## Local Development Setup
+- Node.js 20 trở lên
+- npm 10 trở lên
+- Backend `dcc-backend` chạy tại `127.0.0.1:8080` khi cần dữ liệu realtime
 
-```bash
+## Chạy ứng dụng
+
+Cài dependency:
+
+```powershell
 cd dcc-frontend
 npm install
 ```
 
-> **Windows PowerShell Note:** If PowerShell script execution policy blocks `npm.ps1` / `npx.ps1`, run `npm.cmd` and `npx.cmd` instead.
+Chạy development server:
 
-Start the Vite development server (binds to `http://127.0.0.1:5173` and proxies `/api` to `http://127.0.0.1:8080`):
-
-```bash
+```powershell
 npm run dev
 ```
 
-## Environment Configuration
+Frontend mặc định chạy tại `http://127.0.0.1:5173`.
 
-Copy `.env.example` to `.env` if you want to customize the backend API URL:
+Nếu PowerShell chặn `npm.ps1` hoặc `npx.ps1`, dùng các lệnh suffix:
 
-| Variable | Default | Description |
+```powershell
+npm.cmd run dev
+npx.cmd vitest --run
+```
+
+## Cấu hình API
+
+Tạo file `.env` từ mẫu:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+| Biến môi trường | Mặc định | Mô tả |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | `http://127.0.0.1:8080` | Base URL for REST and SSE requests. Set to an empty string (`VITE_API_BASE_URL=`) to route requests through the Vite dev server proxy (`/api`). |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8080` | Base URL cho REST và SSE |
 
-## Build, Typecheck & Test Commands
+Để dùng Vite proxy thay vì gọi backend trực tiếp:
 
-```bash
+```env
+VITE_API_BASE_URL=
+```
+
+Trong development, `/api` được forward tới `http://127.0.0.1:8080`.
+
+## Các trang chính
+
+| Route | Chức năng |
+| --- | --- |
+| `/` | Tổng quan host, Docker và metrics realtime |
+| `/servers` | Quản lý SSH/local environments |
+| `/services` | Systemd service và VM log |
+| `/docker` | Container, image, volume và Docker Hub |
+| `/logs` | Container log snapshot và SSE |
+| `/cicd` | Jenkins và deployment monitors |
+| `/argocd` | ArgoCD applications và sync |
+| `/audit` | Lịch sử audit |
+| `/settings` | Cài đặt, theme và ngôn ngữ |
+
+Các route `/containers` và `/images` cũ được redirect sang `/docker?tab=containers`
+và `/docker?tab=images`.
+
+## Scripts
+
+```powershell
 # TypeScript typecheck
-npx tsc --noEmit
+npm run typecheck
 
-# Run Vitest unit & component test suite once
+# Chạy test một lần
 npm test -- --run
 
-# Production build (outputs to dist/)
+# Typecheck và build production bundle
 npm run build
 
-# Preview production bundle locally
+# Preview bundle production
 npm run preview
 ```
 
-## Project Architecture
+Build output nằm trong thư mục `dist/`.
+
+## Cấu trúc source
 
 ```text
 src/
 ├── components/
-│   ├── charts/        # Memoized SVG sparkline charts
-│   ├── common/        # DockerOfflineBanner, ErrorState, EmptyState, StatusBadge
-│   ├── layout/        # Persistent Sidebar, TopBar status bar, AppShell
-│   └── ui/            # Accessible shadcn/ui primitives (Button, Card, Dialog, ConfirmDialog, Drawer, etc.)
-├── contexts/          # AppStatusContext (health, Docker status, theme/settings sync) & ToastContext
-├── hooks/             # useMetricsStream & useLogStream SSE lifecycle hooks
-├── lib/               # Typed REST/SSE API client, formatters, validators, theme helper
-├── pages/             # Overview, Containers, Images, Logs, Audit, Settings
-├── test/              # Vitest + React Testing Library test suite
-└── types/             # TypeScript DTO contracts matching dcc-backend ApiResponse<T>
+│   ├── charts/       # Sparkline và visualization
+│   ├── common/       # Empty/error/offline state
+│   ├── layout/       # App shell, sidebar và top bar
+│   └── ui/           # Button, dialog, drawer và primitive UI
+├── contexts/         # Environment, status, toast và language
+├── hooks/            # Metrics/log SSE hooks
+├── lib/              # API client, formatter và validator
+├── pages/            # Feature pages
+├── test/             # Unit/component tests
+└── types/            # DTO TypeScript
 ```
+
+## Kiểm thử
+
+```powershell
+npm test -- --run
+npm run typecheck
+npm run build
+```
+
+## Đóng gói cùng backend
+
+Frontend có thể được build và nhúng vào backend:
+
+```powershell
+cd dcc-backend
+.\scripts\package-windows.ps1 -BundleFrontend
+```
+
+Script build `dcc-frontend`, copy `dist/` vào Spring static resources,
+rồi tạo fat JAR tại `dcc-backend/dist/dcc-backend-0.1.0.jar`.
+
+Khi frontend đã được bundle, backend tự forward các route React sang `index.html`
+và có thể chạy như một ứng dụng desktop/web local đơn.

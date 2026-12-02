@@ -11,21 +11,28 @@ import {
   Terminal,
 } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useLanguage, type TranslationKey } from '@/contexts/LanguageContext';
 import { cn } from '@/lib/utils';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: Activity, end: true },
-  { to: '/servers', label: 'Servers', icon: Server, end: false },
-  { to: '/services', label: 'VM Services', icon: Cpu, end: false },
-  { to: '/cicd', label: 'CI/CD & Deploy', icon: GitBranch, end: false },
-  { to: '/argocd', label: 'ArgoCD', icon: GitMerge, end: false },
-  { to: '/docker', label: 'Docker', icon: Container, end: false },
-  { to: '/logs', label: 'Logs', icon: ScrollText, end: false },
-  { to: '/settings', label: 'Settings', icon: Settings, end: false },
-] as const;
+const NAV_ITEMS: ReadonlyArray<{
+  to: string;
+  labelKey: TranslationKey;
+  icon: typeof Activity;
+  end: boolean;
+}> = [
+  { to: '/', labelKey: 'nav.overview', icon: Activity, end: true },
+  { to: '/servers', labelKey: 'nav.servers', icon: Server, end: false },
+  { to: '/services', labelKey: 'nav.services', icon: Cpu, end: false },
+  { to: '/cicd', labelKey: 'nav.cicd', icon: GitBranch, end: false },
+  { to: '/argocd', labelKey: 'nav.argocd', icon: GitMerge, end: false },
+  { to: '/docker', labelKey: 'nav.docker', icon: Container, end: false },
+  { to: '/logs', labelKey: 'nav.logs', icon: ScrollText, end: false },
+  { to: '/settings', labelKey: 'nav.settings', icon: Settings, end: false },
+];
 
 export function Sidebar() {
   const { health, dockerStatus } = useAppStatus();
+  const { t } = useLanguage();
 
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-border bg-surface">
@@ -37,7 +44,7 @@ export function Sidebar() {
           <p className="truncate text-xs font-semibold tracking-tight text-foreground">
             DevOps Control
           </p>
-          <p className="truncate font-mono text-[10px] text-muted-foreground">local console</p>
+          <p className="truncate font-mono text-[10px] text-muted-foreground">{t('brand.subtitle')}</p>
         </div>
       </div>
 
@@ -65,7 +72,7 @@ export function Sidebar() {
             >
               <span className="flex items-center gap-2.5">
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
               </span>
               {badgeCount !== null && (
                 <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">

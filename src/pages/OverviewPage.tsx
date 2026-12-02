@@ -16,6 +16,7 @@ import {
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useMetricsStream } from '@/hooks/useMetricsStream';
 import { SparklineChart } from '@/components/charts/SparklineChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -41,6 +42,7 @@ import type {
 export function OverviewPage() {
   const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
   const { activeEnvId, activeEnv } = useEnvironment();
+  const { t } = useLanguage();
   const maxPoints = settings?.metricsHistorySize ?? 60;
 
   const [overview, setOverview] = React.useState<SystemOverview | null>(null);
@@ -256,7 +258,7 @@ export function OverviewPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-medium">CPU Usage</span>
+              <span className="font-medium">{t('overview.cpu')}</span>
               <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -283,7 +285,7 @@ export function OverviewPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-medium">Memory</span>
+              <span className="font-medium">{t('overview.memory')}</span>
               <MemoryStick className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -309,7 +311,7 @@ export function OverviewPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-medium">Disk Usage</span>
+              <span className="font-medium">{t('overview.disk')}</span>
               <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -335,7 +337,7 @@ export function OverviewPage() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span className="font-medium">Network Throughput</span>
+              <span className="font-medium">{t('overview.network')}</span>
               <Network className="h-3.5 w-3.5" aria-hidden="true" />
             </div>
             <div className="mt-1.5 flex items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
@@ -367,7 +369,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Server className="h-3.5 w-3.5" aria-hidden="true" />
-              Host Details
+              {t('overview.host')}
             </CardTitle>
             {overview && (
               <span className="font-mono text-[11px] text-muted-foreground">
@@ -419,7 +421,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Container className="h-3.5 w-3.5" aria-hidden="true" />
-              Docker Engine
+              {t('overview.dockerSummary')}
             </CardTitle>
             {docker && (
               <StatusBadge status={docker.available ? 'connected' : 'offline'} />
@@ -503,7 +505,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-              Disk Volumes
+              {t('overview.volumes')}
             </CardTitle>
             <span className="font-mono text-[11px] text-muted-foreground">
               {activeSnapshot?.disks?.length ?? 0} mounted
@@ -569,7 +571,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Plug className="h-3.5 w-3.5" aria-hidden="true" />
-              Integrations
+              {t('overview.integrations')}
             </CardTitle>
             <Link
               to="/settings"
@@ -608,7 +610,7 @@ export function OverviewPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Server className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Customized Checks · {activeEnv.name}
+              {t('overview.customChecks')} · {activeEnv.name}
             </CardTitle>
             <Link to="/services" className="text-[11px] font-medium text-primary hover:underline">
               Open VM Services & Logs

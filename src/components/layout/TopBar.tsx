@@ -1,27 +1,29 @@
 import { useLocation } from 'react-router-dom';
 import { Moon, RefreshCw, Sun } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useLanguage, type TranslationKey } from '@/contexts/LanguageContext';
 import { EnvironmentSwitcher } from '@/components/layout/EnvironmentSwitcher';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-const PAGE_TITLES: Record<string, string> = {
-  '/': 'System Overview',
-  '/servers': 'Servers',
-  '/services': 'VM Services & Journalctl',
-  '/cicd': 'CI/CD & Deploy Monitors',
-  '/argocd': 'ArgoCD GitOps',
-  '/docker': 'Docker Management',
-  '/containers': 'Docker Management',
-  '/images': 'Docker Management',
-  '/logs': 'Log Viewer',
-  '/audit': 'Audit History',
-  '/settings': 'Settings & Integrations',
+const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
+  '/': 'title.overview',
+  '/servers': 'title.servers',
+  '/services': 'title.services',
+  '/cicd': 'title.cicd',
+  '/argocd': 'title.argocd',
+  '/docker': 'title.docker',
+  '/containers': 'title.docker',
+  '/images': 'title.docker',
+  '/logs': 'title.logs',
+  '/audit': 'title.audit',
+  '/settings': 'title.settings',
 };
 
 export function TopBar() {
   const location = useLocation();
+  const { lang, toggleLang, t } = useLanguage();
   const {
     backendState,
     dockerStatus,
@@ -32,7 +34,8 @@ export function TopBar() {
     triggerGlobalRefresh,
   } = useAppStatus();
 
-  const title = PAGE_TITLES[location.pathname] ?? 'DevOps Control Center';
+  const titleKey = PAGE_TITLE_KEYS[location.pathname];
+  const title = titleKey ? t(titleKey) : 'DevOps Control Center';
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-5">
@@ -70,7 +73,7 @@ export function TopBar() {
             aria-hidden="true"
           />
           <span>
-            Backend: {backendState === 'online' ? 'Live' : backendState === 'offline' ? 'Offline' : 'Checking'}
+            {t('status.backend')}: {backendState === 'online' ? t('status.live') : backendState === 'offline' ? t('status.offline') : t('status.checking')}
           </span>
         </Badge>
 
@@ -94,7 +97,7 @@ export function TopBar() {
             aria-hidden="true"
           />
           <span>
-            Docker: {dockerStatus === null ? 'Unknown' : dockerStatus.available ? 'Live' : 'Offline'}
+            {t('status.docker')}: {dockerStatus === null ? '...' : dockerStatus.available ? t('status.live') : t('status.offline')}
           </span>
         </Badge>
 
@@ -112,6 +115,17 @@ export function TopBar() {
             className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')}
             aria-hidden="true"
           />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={toggleLang}
+          className="h-7 px-2 font-mono text-[11px] font-semibold"
+          aria-label="Toggle language"
+          title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+        >
+          {lang === 'vi' ? 'VI' : 'EN'}
         </Button>
 
         <Button

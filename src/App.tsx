@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppStatusProvider } from '@/contexts/AppStatusContext';
 import { EnvironmentProvider } from '@/contexts/EnvironmentContext';
+import { LanguageProvider } from '@/contexts/LanguageContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { ArgoCdPage } from '@/pages/ArgoCdPage';
 import { CicdPage } from '@/pages/CicdPage';
@@ -37,13 +38,15 @@ export function AppRoutes() {
 export function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <ToastProvider>
-        <EnvironmentProvider>
-          <AppStatusProvider>
-            <AppRoutes />
-          </AppStatusProvider>
-        </EnvironmentProvider>
-      </ToastProvider>
+      <LanguageProvider>
+        <ToastProvider>
+          <EnvironmentProvider>
+            <AppStatusProvider>
+              <AppRoutes />
+            </AppStatusProvider>
+          </EnvironmentProvider>
+        </ToastProvider>
+      </LanguageProvider>
     </BrowserRouter>
   );
 }

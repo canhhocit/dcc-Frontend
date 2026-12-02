@@ -24,6 +24,7 @@ import {
   LOCAL_ENVIRONMENT_ID,
   useEnvironment,
 } from '@/contexts/EnvironmentContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { ServerFormModal } from '@/components/servers/ServerFormModal';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -65,6 +66,7 @@ export function ServersPage() {
     loading: envLoading,
   } = useEnvironment();
   const { pushToast } = useToast();
+  const { t } = useLanguage();
 
   const [refreshing, setRefreshing] = React.useState(false);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
@@ -298,7 +300,7 @@ export function ServersPage() {
           title="Open VM Services & Live Journalctl Logs"
         >
           <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-          Services & Logs
+          {t('servers.servicesLogs')}
         </Button>
 
         {allowDiscover && (
@@ -314,7 +316,7 @@ export function ServersPage() {
             ) : (
               <Radar className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            Discover VMs
+            {t('servers.discover')}
           </Button>
         )}
 
@@ -377,7 +379,7 @@ export function ServersPage() {
             }}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            Add SSH Server
+            {t('servers.add')}
           </Button>
           <Button
             variant="outline"
@@ -389,7 +391,7 @@ export function ServersPage() {
               className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')}
               aria-hidden="true"
             />
-            Refresh
+            {t('common.refresh')}
           </Button>
         </div>
       </div>

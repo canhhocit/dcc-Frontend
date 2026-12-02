@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { ContainersPage } from '@/pages/ContainersPage';
 import { ImagesPage } from '@/pages/ImagesPage';
@@ -29,6 +30,7 @@ import type { DockerHubImageDto, DockerVolumeDto } from '@/types/api';
 type DockerTab = 'containers' | 'images' | 'volumes' | 'hub';
 
 export function DockerPage() {
+  const { t } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as DockerTab | null) ?? 'containers';
   const [activeTab, setActiveTab] = React.useState<DockerTab>(
@@ -45,19 +47,19 @@ export function DockerPage() {
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-2.5">
         {(
           [
-            { id: 'containers', label: 'Containers', icon: Container },
-            { id: 'images', label: 'Images', icon: Layers },
-            { id: 'volumes', label: 'Volumes', icon: HardDrive },
-            { id: 'hub', label: 'Docker Hub', icon: Globe },
+            { id: 'containers', label: t('docker.containers'), icon: Container },
+            { id: 'images', label: t('docker.images'), icon: Layers },
+            { id: 'volumes', label: t('docker.volumes'), icon: HardDrive },
+            { id: 'hub', label: t('docker.hub'), icon: Globe },
           ] as const
-        ).map((t) => {
-          const Icon = t.icon;
-          const active = activeTab === t.id;
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
           return (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => switchTab(t.id)}
+              onClick={() => switchTab(tab.id)}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                 active
@@ -66,7 +68,7 @@ export function DockerPage() {
               )}
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.label}
+              {tab.label}
             </button>
           );
         })}

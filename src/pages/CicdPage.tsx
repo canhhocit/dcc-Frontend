@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/lib/api-client';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -58,6 +59,7 @@ function statusBadgeVariant(status: string): 'success' | 'warning' | 'destructiv
 
 export function CicdPage() {
   const { environments } = useEnvironment();
+  const { t } = useLanguage();
   const { pushToast } = useToast();
 
   const remoteEnvs = React.useMemo(
@@ -426,7 +428,7 @@ export function CicdPage() {
             onClick={() => setJenkinsModalOpen(true)}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Jenkins
+            {t('cicd.addJenkins')}
           </Button>
           <Button
             size="sm"
@@ -437,7 +439,7 @@ export function CicdPage() {
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add Deploy Monitor
+            {t('cicd.addMonitor')}
           </Button>
         </div>
       </div>
@@ -447,7 +449,7 @@ export function CicdPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Activity className="h-3.5 w-3.5" />
-            Deploy & Health Monitors ({monitors.length})
+            {t('cicd.monitorsTitle')} ({monitors.length})
           </h2>
           {monitors.length > 0 && (
             <div className="flex items-center gap-3">
@@ -458,7 +460,7 @@ export function CicdPage() {
                   onChange={(e) => setAutoRefresh(e.target.checked)}
                   className="rounded border-border"
                 />
-                Auto-refresh
+                {t('cicd.autoRefresh')}
               </label>
               <Button
                 variant="outline"
@@ -467,7 +469,7 @@ export function CicdPage() {
                 onClick={() => void verifyAllMonitors()}
               >
                 <RefreshCw className={cn('h-3.5 w-3.5', verifyingAll && 'animate-spin')} />
-                Verify All
+                {t('cicd.verifyAll')}
               </Button>
             </div>
           )}
@@ -523,7 +525,7 @@ export function CicdPage() {
                         onClick={() => void verifyMonitor(m)}
                       >
                         <RefreshCw className={cn('h-3.5 w-3.5', isVerifying && 'animate-spin')} />
-                        Verify
+                        {t('cicd.verify')}
                       </Button>
                       <Button
                         variant="outline"
@@ -533,7 +535,7 @@ export function CicdPage() {
                         }
                       >
                         <Play className="h-3.5 w-3.5" />
-                        Build
+                        {t('cicd.build')}
                       </Button>
                       <Button
                         variant="ghost"

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { CheckCircle2, Loader2, Plug, RotateCcw, Save, SlidersHorizontal } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
+import { useLanguage, type AppLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -74,6 +75,7 @@ export function validateSettingsForm(form: SettingsFormState): ValidationErrors 
 
 export function SettingsPage() {
   const { refreshTick, applySettings } = useAppStatus();
+  const { lang, setLang, t } = useLanguage();
   const { pushToast } = useToast();
 
   const [initial, setInitial] = React.useState<AppSettings | null>(null);
@@ -359,6 +361,24 @@ export function SettingsPage() {
                       {validationErrors.theme}
                     </p>
                   )}
+                </div>
+
+                <div>
+                  <label htmlFor="app-language" className="mb-1 block text-xs font-medium">
+                    {t('settings.language')}
+                  </label>
+                  <Select
+                    id="app-language"
+                    value={lang}
+                    onChange={(e) => setLang(e.target.value as AppLanguage)}
+                    className="w-full"
+                  >
+                    <option value="en">English (EN)</option>
+                    <option value="vi">Tiếng Việt (VI)</option>
+                  </Select>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {t('settings.languageDesc')}
+                  </p>
                 </div>
               </div>
 

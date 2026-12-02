@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -98,6 +99,7 @@ function isSystemService(unit: string): boolean {
 
 export function ServicesPage() {
   const { environments, activeEnvId, activeEnv, setActiveEnvId, refreshEnvironments } = useEnvironment();
+  const { t } = useLanguage();
   const { pushToast } = useToast();
 
   const isLocal = activeEnv.type === 'LOCAL';
@@ -377,7 +379,7 @@ export function ServicesPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2">
         {remoteTargets.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium text-muted-foreground">Target Server / VM:</span>
+            <span className="mr-1 text-[11px] font-medium text-muted-foreground">{t('services.targetVm')}</span>
             {remoteTargets.map((target) => {
               const active = target.id === activeEnvId;
               return (
@@ -408,7 +410,7 @@ export function ServicesPage() {
             className="h-7 w-56 font-mono text-[11px]"
           />
           <Button type="submit" variant="outline" size="sm" className="h-7 px-2.5 text-[11px]">
-            Tail File
+            {t('services.tailFile')}
           </Button>
         </form>
       </div>
@@ -419,7 +421,7 @@ export function ServicesPage() {
         <CardHeader className="border-b border-border pb-3">
           <CardTitle className="flex items-center gap-2 text-sm">
             <Activity className="h-4 w-4 text-primary" />
-            Systemd Services ({filteredServices.length})
+            {t('services.title')} ({filteredServices.length})
           </CardTitle>
           <Button
             variant="outline"
@@ -428,7 +430,7 @@ export function ServicesPage() {
             onClick={() => void loadServices()}
           >
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-            Refresh
+            {t('common.refresh')}
           </Button>
         </CardHeader>
         <div className="space-y-2 border-b border-border p-3">
@@ -466,7 +468,7 @@ export function ServicesPage() {
                 onChange={(e) => setHideSystem(e.target.checked)}
                 className="rounded border-border"
               />
-              Hide system services
+              {t('services.hideSystem')}
             </label>
           </div>
         </div>
@@ -572,13 +574,13 @@ export function ServicesPage() {
                     title="Restart systemd service"
                   >
                     <RotateCw className="h-3.5 w-3.5" />
-                    Restart
+                    {t('services.restart')}
                   </Button>
                 )}
                 {streamState === 'idle' ? (
                   <Button size="sm" onClick={startLiveStream} disabled={detailLoading}>
                     <Play className="h-3.5 w-3.5" />
-                    Stream Live
+                    {t('services.streamLive')}
                   </Button>
                 ) : (
                   <>
