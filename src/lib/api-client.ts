@@ -285,6 +285,44 @@ export const apiClient = {
         timestamp: string;
       }>;
     }>('/api/v1/portal-analytics/summary', { query: { app, minutes } }),
+
+  // API Monitoring (new — structured per-request telemetry)
+  getApiMonitoringSummary: (minutes = 60) =>
+    request<{
+      totalRequests: number;
+      successCount: number;
+      failureCount: number;
+      uniqueSessions: number;
+      avgLatencyMs: number;
+      p95LatencyMs: number;
+      dcRequests: number;
+      drRequests: number;
+      unknownSiteRequests: number;
+      topEndpoints: Array<{
+        method: string;
+        endpoint: string;
+        totalRequests: number;
+        successCount: number;
+        failureCount: number;
+        avgLatencyMs: number;
+        p95LatencyMs: number;
+        dcRequests: number;
+        drRequests: number;
+      }>;
+      statusCodes: Array<{ statusCode: number; count: number }>;
+      recentRequests: Array<{
+        sessionId: string;
+        requestId: string;
+        method: string;
+        endpoint: string;
+        statusCode: number;
+        success: boolean;
+        durationMs: number;
+        deploymentSite: string | null;
+        timestamp: string;
+      }>;
+    }>('/api/v1/portal-analytics/api-summary', { query: { minutes } }),
+
   clearPortalAnalytics: () =>
     request<null>('/api/v1/portal-analytics/clear', { method: 'DELETE' }),
   sendPortalAnalyticsTestEvent: (payload: {
