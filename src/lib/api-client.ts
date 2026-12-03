@@ -261,11 +261,19 @@ export const apiClient = {
     request<{
       activeUsers5m: number;
       uniqueSessions: number;
+      totalVisits: number;
+      totalActions: number;
       totalEvents: number;
       apps: string[];
       topEvents: Array<{ name: string; count: number }>;
       topPages: Array<{ name: string; count: number }>;
-      timeline: Array<{ time: string; count: number }>;
+      timeline: Array<{
+        time: string;
+        visits: number;
+        actions: number;
+        total: number;
+        topAction: string;
+      }>;
       recentEvents: Array<{
         app: string;
         sessionId: string;

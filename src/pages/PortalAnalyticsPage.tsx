@@ -2,7 +2,7 @@ import * as React from 'react';
 import {
   Activity,
   Copy,
-  Layers,
+  Eye,
   MousePointerClick,
   RefreshCw,
   Send,
@@ -19,6 +19,26 @@ import { formatTimeShort } from '@/lib/utils';
 
 type SummaryData = Awaited<ReturnType<typeof apiClient.getPortalAnalyticsSummary>>;
 
+function buildLinePoints(
+  values: number[],
+  padL: number,
+  padT: number,
+  innerW: number,
+  innerH: number,
+  yMax: number,
+): Array<{ x: number; y: number; v: number }> {
+  const safeMax = Math.max(1, yMax);
+  return values.map((v, idx) => {
+    const x =
+      values.length <= 1
+        ? padL + innerW / 2
+        : padL + (idx / (values.length - 1)) * innerW;
+    const clamped = Math.max(0, Math.min(v, safeMax));
+    const y = padT + innerH - (clamped / safeMax) * innerH;
+    return { x, y, v };
+  });
+}
+
 export function PortalAnalyticsPage() {
   const { lang } = useLanguage();
   const { pushToast } = useToast();
@@ -29,6 +49,7 @@ export function PortalAnalyticsPage() {
   const [data, setData] = React.useState<SummaryData | null>(null);
   const [loading, setLoading] = React.useState<boolean>(true);
   const [sendingTest, setSendingTest] = React.useState<boolean>(false);
+  const [hoverIdx, setHoverIdx] = React.useState<number | null>(null);
 
   const loadSummary = React.useCallback(async () => {
     try {
@@ -59,7 +80,7 @@ export function PortalAnalyticsPage() {
   }, []);
 
   const jsSnippet = React.useMemo(
-    () => `// Fire-and-forget: khong anh huong toc do portal dich
+    () => `// Fire-and-forget: khong anh huong toc do portal wifi
 export function trackPortal(event, label = '', userId = '') {
   try {
     const sid = sessionStorage.getItem('dcc_sid') || (crypto.randomUUID?.() || String(Math.random()));
@@ -68,7 +89,7 @@ export function trackPortal(event, label = '', userId = '') {
       app: 'wifi-portal',
       sessionId: sid,
       userId,
-      event,
+      event, // vd: 'page_view', 'click_connect_wifi', 'submit_voucher'
       page: location.pathname,
       label,
     });
@@ -100,18 +121,28 @@ export function trackPortal(event, label = '', userId = '') {
   const handleSendTest = async () => {
     setSendingTest(true);
     try {
+      const sid = 'demo-' + Math.random().toString(36).slice(2, 7);
+      const appName = selectedApp || 'wifi-portal';
       await apiClient.sendPortalAnalyticsTestEvent({
-        app: selectedApp || 'wifi-portal',
-        sessionId: 'demo-' + Math.random().toString(36).slice(2, 7),
+        app: appName,
+        sessionId: sid,
+        userId: 'guest-test',
+        event: 'page_view',
+        page: '/portal/login',
+        label: 'Open Portal',
+      });
+      await apiClient.sendPortalAnalyticsTestEvent({
+        app: appName,
+        sessionId: sid,
         userId: 'guest-test',
         event: 'click_connect_wifi',
         page: '/portal/login',
-        label: 'Test Button',
+        label: 'Connect WiFi',
       });
       await loadSummary();
       pushToast({
         variant: 'success',
-        title: isVi ? 'Đã gửi sự kiện thử nghiệm (RAM only)' : 'Test event recorded (RAM only)',
+        title: isVi ? 'Đã gửi thử 1 lượt vào + 1 lượt thao tác' : 'Sent 1 visit + 1 action test',
       });
     } finally {
       setSendingTest(false);
@@ -127,22 +158,84 @@ export function trackPortal(event, label = '', userId = '') {
     });
   };
 
-  const maxBucket = Math.max(
-    1,
-    ...(data?.timeline.map((b) => b.count) ?? [1]),
+  const timeline = data?.timeline ?? [];
+  const width = 760;
+  const height = 210;
+  const padL = 40;
+  const padR = 14;
+  const padT = 14;
+  const padB = 22;
+  const innerW = width - padL - padR;
+  const innerH = height - padT - padB;
+
+  const yMax = Math.max(
+    4,
+    ...timeline.map((b) => Math.max(b.visits, b.actions, b.total)),
   );
+  const visitCoords = buildLinePoints(
+    timeline.map((b) => b.visits),
+    padL,
+    padT,
+    innerW,
+    innerH,
+    yMax,
+  );
+  const actionCoords = buildLinePoints(
+    timeline.map((b) => b.actions),
+    padL,
+    padT,
+    innerW,
+    innerH,
+    yMax,
+  );
+
+  const visitLine = visitCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const actionLine = actionCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const visitArea =
+    visitCoords.length > 0
+      ? `${visitCoords[0].x.toFixed(1)},${(padT + innerH).toFixed(1)} ${visitLine} ${visitCoords[
+          visitCoords.length - 1
+        ].x.toFixed(1)},${(padT + innerH).toFixed(1)}`
+      : '';
+  const actionArea =
+    actionCoords.length > 0
+      ? `${actionCoords[0].x.toFixed(1)},${(padT + innerH).toFixed(1)} ${actionLine} ${actionCoords[
+          actionCoords.length - 1
+        ].x.toFixed(1)},${(padT + innerH).toFixed(1)}`
+      : '';
+
+  const activeHoverIdx =
+    hoverIdx !== null && hoverIdx >= 0 && hoverIdx < timeline.length ? hoverIdx : null;
+  const hoveredBucket = activeHoverIdx !== null ? timeline[activeHoverIdx] : null;
+  const hoveredX =
+    activeHoverIdx !== null && visitCoords[activeHoverIdx]
+      ? visitCoords[activeHoverIdx].x
+      : null;
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (timeline.length === 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * width;
+    const ratio = Math.max(0, Math.min(1, (relX - padL) / Math.max(1, innerW)));
+    setHoverIdx(Math.round(ratio * (timeline.length - 1)));
+  };
+
+  const maxEventCount = Math.max(1, ...(data?.topEvents.map((e) => e.count) ?? [1]));
+  const maxPageCount = Math.max(1, ...(data?.topPages.map((p) => p.count) ?? [1]));
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold text-foreground">
-            {isVi ? 'Hành vi Người dùng Portal (RAM-only, không lưu DB)' : 'Portal Behavior Analytics (In-Memory)'}
+            {isVi
+              ? 'Hành vi Người dùng Portal (RAM-only, không lưu DB)'
+              : 'Portal Behavior Analytics (In-Memory)'}
           </h1>
           <p className="text-xs text-muted-foreground">
             {isVi
-              ? 'Theo dõi số người online, lượt xem trang & nút bấm theo thời gian thực — không ghi DB, không ảnh hưởng server portal.'
-              : 'Track active users, page views & feature clicks in memory without touching DB or impacting target portals.'}
+              ? 'Theo dõi số lượt vào, số lượt thao tác & hành động cụ thể theo từng phút để kiểm thử tải — không ghi DB, không ảnh hưởng server portal.'
+              : 'Track visits, interactions & specific user actions per minute for load testing without DB writes.'}
           </p>
         </div>
 
@@ -174,7 +267,7 @@ export function trackPortal(event, label = '', userId = '') {
 
           <Button variant="outline" size="sm" onClick={handleSendTest} disabled={sendingTest}>
             <Send className="mr-1.5 h-3.5 w-3.5" />
-            {isVi ? 'Gửi thử 1 lượt' : 'Send Test'}
+            {isVi ? 'Gửi thử' : 'Send Test'}
           </Button>
           <Button variant="outline" size="sm" onClick={() => void loadSummary()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
@@ -192,103 +285,225 @@ export function trackPortal(event, label = '', userId = '') {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{isVi ? 'Đang hoạt động (5 phút)' : 'Active Users (5m)'}</span>
+              <span>{isVi ? 'Người online (5 phút)' : 'Active Users (5m)'}</span>
               <Users className="h-3.5 w-3.5 text-emerald-500" />
             </div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-foreground">
               {loading ? '—' : (data?.activeUsers5m ?? 0)}
             </div>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {isVi ? `${data?.uniqueSessions ?? 0} phiên trong khung giờ` : `${data?.uniqueSessions ?? 0} sessions in window`}
+            </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{isVi ? 'Tổng phiên truy cập' : 'Unique Sessions'}</span>
-              <Activity className="h-3.5 w-3.5 text-blue-500" />
+              <span>{isVi ? 'Tổng lượt vào (page_view)' : 'Total Visits'}</span>
+              <Eye className="h-3.5 w-3.5 text-emerald-500" />
             </div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-foreground">
-              {loading ? '—' : (data?.uniqueSessions ?? 0)}
+              {loading ? '—' : (data?.totalVisits ?? 0)}
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{isVi ? 'Tổng lượt thao tác' : 'Total Interactions'}</span>
-              <MousePointerClick className="h-3.5 w-3.5 text-amber-500" />
+              <span>{isVi ? 'Tổng lượt thao tác (Actions)' : 'Total Actions'}</span>
+              <MousePointerClick className="h-3.5 w-3.5 text-blue-500" />
+            </div>
+            <div className="mt-1.5 font-mono text-2xl font-semibold text-foreground">
+              {loading ? '—' : (data?.totalActions ?? 0)}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{isVi ? 'Tổng sự kiện (RAM)' : 'Total Events'}</span>
+              <Activity className="h-3.5 w-3.5 text-primary" />
             </div>
             <div className="mt-1.5 font-mono text-2xl font-semibold text-foreground">
               {loading ? '—' : (data?.totalEvents ?? 0)}
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>{isVi ? 'Portal đang theo dõi' : 'Tracked Portals'}</span>
-              <Layers className="h-3.5 w-3.5 text-primary" />
-            </div>
-            <div className="mt-1.5 font-mono text-2xl font-semibold text-foreground">
-              {loading ? '—' : (data?.apps.length ?? 0)}
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
-      {/* Timeline Bar Chart */}
+      {/* Grafana-style Visits & Actions Timeline */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-xs font-semibold">
-            {isVi ? 'Lượt thao tác theo từng phút (30 phút gần nhất)' : 'Interactions per Minute (Last 30m)'}
-          </CardTitle>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-xs font-semibold">
+              <Activity className="h-3.5 w-3.5 text-emerald-500" />
+              <span>
+                {isVi
+                  ? 'Biểu đồ Lượt vào & Lượt thao tác theo thời gian (30 phút gần nhất)'
+                  : 'Portal Visits & Actions Over Time (Last 30m)'}
+              </span>
+            </CardTitle>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {isVi
+                ? 'Rê chuột vào biểu đồ để xem chính xác số lượt vào, lượt thao tác và hành động nhiều nhất ở từng phút'
+                : 'Hover to inspect exact visits, actions, and top feature used per minute'}
+            </p>
+          </div>
+          <div className="flex items-center gap-4 text-[11px]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+              <span>{isVi ? 'Lượt vào (page_view)' : 'Visits'}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-blue-500" />
+              <span>{isVi ? 'Lượt thao tác (Actions)' : 'Actions'}</span>
+            </span>
+          </div>
         </CardHeader>
         <CardContent>
-          <div className="flex h-36 items-end gap-1 border-b border-border pb-1">
-            {(data?.timeline ?? []).map((b) => {
-              const pct = Math.max(4, Math.round((b.count / maxBucket) * 100));
-              return (
-                <div
-                  key={b.time}
-                  title={`${b.time}: ${b.count}`}
-                  className="group relative flex flex-1 flex-col items-center justify-end h-full"
-                >
-                  <div
-                    style={{ height: `${b.count === 0 ? 3 : pct}%` }}
-                    className={`w-full rounded-t transition-all ${
-                      b.count > 0 ? 'bg-primary/80 group-hover:bg-primary' : 'bg-muted'
-                    }`}
+          <div className="relative">
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="h-52 w-full overflow-visible select-none"
+              onMouseMove={handleMouseMove}
+              onMouseLeave={() => setHoverIdx(null)}
+              role="img"
+              aria-label="Portal visits and actions time series"
+            >
+              {[0, 0.25, 0.5, 0.75, 1].map((step) => {
+                const y = padT + innerH * (1 - step);
+                return (
+                  <g key={step}>
+                    <line
+                      x1={padL}
+                      y1={y}
+                      x2={width - padR}
+                      y2={y}
+                      className="stroke-border/60"
+                      strokeDasharray={step === 0 ? undefined : '3 3'}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={padL - 6}
+                      y={y + 3}
+                      textAnchor="end"
+                      className="fill-muted-foreground font-mono text-[10px]"
+                    >
+                      {Math.round(yMax * step)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {visitArea && <polygon points={visitArea} className="fill-emerald-500/15" />}
+              {actionArea && <polygon points={actionArea} className="fill-blue-500/15" />}
+              {visitLine && (
+                <polyline
+                  fill="none"
+                  points={visitLine}
+                  className="stroke-emerald-500"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+              )}
+              {actionLine && (
+                <polyline
+                  fill="none"
+                  points={actionLine}
+                  className="stroke-blue-500"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+              )}
+
+              {hoveredX !== null && activeHoverIdx !== null && (
+                <g>
+                  <line
+                    x1={hoveredX}
+                    y1={padT}
+                    x2={hoveredX}
+                    y2={padT + innerH}
+                    className="stroke-foreground/40"
+                    strokeWidth="1"
+                    strokeDasharray="2 2"
                   />
+                  <circle
+                    cx={visitCoords[activeHoverIdx].x}
+                    cy={visitCoords[activeHoverIdx].y}
+                    r="3.5"
+                    className="fill-emerald-500"
+                  />
+                  <circle
+                    cx={actionCoords[activeHoverIdx].x}
+                    cy={actionCoords[activeHoverIdx].y}
+                    r="3.5"
+                    className="fill-blue-500"
+                  />
+                </g>
+              )}
+
+              {timeline.length > 0 && (
+                <>
+                  <text x={padL} y={height - 3} textAnchor="start" className="fill-muted-foreground font-mono text-[10px]">
+                    {timeline[0].time}
+                  </text>
+                  {timeline.length > 2 && (
+                    <text x={padL + innerW / 2} y={height - 3} textAnchor="middle" className="fill-muted-foreground font-mono text-[10px]">
+                      {timeline[Math.floor(timeline.length / 2)].time}
+                    </text>
+                  )}
+                  <text x={width - padR} y={height - 3} textAnchor="end" className="fill-muted-foreground font-mono text-[10px]">
+                    {timeline[timeline.length - 1].time}
+                  </text>
+                </>
+              )}
+            </svg>
+
+            {hoveredBucket && (
+              <div className="pointer-events-none absolute right-3 top-2 rounded-md border border-border bg-surface/95 px-2.5 py-1.5 font-mono text-[11px] shadow-sm">
+                <div className="text-muted-foreground">{hoveredBucket.time}</div>
+                <div className="text-emerald-600 dark:text-emerald-400">
+                  {isVi ? 'Lượt vào:' : 'Visits:'} <strong>{hoveredBucket.visits}</strong>
                 </div>
-              );
-            })}
+                <div className="text-blue-600 dark:text-blue-400">
+                  {isVi ? 'Thao tác:' : 'Actions:'} <strong>{hoveredBucket.actions}</strong>
+                </div>
+                {hoveredBucket.topAction && (
+                  <div className="text-foreground">
+                    Top: <strong>{hoveredBucket.topAction}</strong>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-          {data && data.timeline.length > 0 && (
-            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-muted-foreground">
-              <span>{data.timeline[0].time}</span>
-              <span>{data.timeline[Math.floor(data.timeline.length / 2)].time}</span>
-              <span>{data.timeline[data.timeline.length - 1].time}</span>
-            </div>
-          )}
         </CardContent>
       </Card>
 
-      {/* Top Events & Top Pages */}
+      {/* Top Events & Top Pages with bars */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-xs font-semibold">
-              {isVi ? 'Top Hành động / Tính năng được dùng' : 'Top Actions Used'}
+              {isVi ? 'Thao tác cái gì (Top Hành động / Tính năng)' : 'What Users Did (Top Actions)'}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {data && data.topEvents.length > 0 ? (
-              <div className="space-y-2 text-xs">
-                {data.topEvents.map((item) => (
-                  <div key={item.name} className="flex items-center justify-between border-b border-border/50 pb-1.5">
-                    <span className="font-mono text-foreground">{item.name}</span>
-                    <Badge variant="outline">{item.count}</Badge>
-                  </div>
-                ))}
+              <div className="space-y-2.5 text-xs">
+                {data.topEvents.map((item) => {
+                  const pct = Math.round((item.count / maxEventCount) * 100);
+                  return (
+                    <div key={item.name} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-foreground">{item.name}</span>
+                        <Badge variant="outline">{item.count}</Badge>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-blue-500" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
@@ -306,13 +521,21 @@ export function trackPortal(event, label = '', userId = '') {
           </CardHeader>
           <CardContent>
             {data && data.topPages.length > 0 ? (
-              <div className="space-y-2 text-xs">
-                {data.topPages.map((item) => (
-                  <div key={item.name} className="flex items-center justify-between border-b border-border/50 pb-1.5">
-                    <span className="font-mono text-foreground">{item.name}</span>
-                    <Badge variant="outline">{item.count}</Badge>
-                  </div>
-                ))}
+              <div className="space-y-2.5 text-xs">
+                {data.topPages.map((item) => {
+                  const pct = Math.round((item.count / maxPageCount) * 100);
+                  return (
+                    <div key={item.name} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-foreground">{item.name}</span>
+                        <Badge variant="outline">{item.count}</Badge>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
@@ -360,7 +583,9 @@ export function trackPortal(event, label = '', userId = '') {
             </div>
           ) : (
             <p className="text-xs text-muted-foreground">
-              {isVi ? 'Bấm "Gửi thử 1 lượt" hoặc gắn đoạn mã bên dưới vào trang portal để xem realtime.' : 'Click "Send Test" or embed the snippet below into your portal.'}
+              {isVi
+                ? 'Bấm "Gửi thử" hoặc gắn đoạn mã bên dưới vào trang portal wifi để xem realtime.'
+                : 'Click "Send Test" or embed the snippet below into your wifi portal.'}
             </p>
           )}
         </CardContent>
@@ -370,7 +595,9 @@ export function trackPortal(event, label = '', userId = '') {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-xs font-semibold">
-            {isVi ? 'Mã nhúng nhanh vào Portal (Fire-and-forget, không ảnh hưởng server portal)' : 'Portal Integration Snippet (Fire-and-forget)'}
+            {isVi
+              ? 'Mã nhúng nhanh vào Portal WiFi (Fire-and-forget, không ảnh hưởng server portal)'
+              : 'WiFi Portal Integration Snippet (Fire-and-forget)'}
           </CardTitle>
           <Button variant="outline" size="sm" onClick={handleCopySnippet}>
             <Copy className="mr-1.5 h-3.5 w-3.5" />
