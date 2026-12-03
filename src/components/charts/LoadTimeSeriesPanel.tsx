@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Activity } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { apiClient } from '@/lib/api-client';
 import type { SystemMetricsSnapshot } from '@/types/api';
 
 interface LoadTimeSeriesPanelProps {
@@ -236,9 +237,32 @@ function SingleGrafanaChart({
 }
 
 export function LoadTimeSeriesPanel({ history, serverLabel }: LoadTimeSeriesPanelProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [windowSize, setWindowSize] = React.useState<20 | 60 | 0>(60);
   const [hoverIdx, setHoverIdx] = React.useState<number | null>(null);
+  const [topApis, setTopApis] = React.useState<Array<{ name: string; count: number }>>([]);
+  const [topActions, setTopActions] = React.useState<Array<{ name: string; count: number }>>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const loadTop = async () => {
+      try {
+        const res = await apiClient.getPortalAnalyticsSummary(undefined, 15);
+        if (!cancelled) {
+          setTopApis(res.topApis ?? []);
+          setTopActions(res.topEvents ?? []);
+        }
+      } catch {
+        // Ignore if unauthenticated or offline in unit tests
+      }
+    };
+    void loadTop();
+    const id = window.setInterval(() => void loadTop(), 6000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   const samples = React.useMemo(() => {
     if (windowSize === 0 || history.length <= windowSize) return history;
@@ -250,8 +274,8 @@ export function LoadTimeSeriesPanel({ history, serverLabel }: LoadTimeSeriesPane
     () => samples.map((s) => s.activeConnections ?? 0),
     [samples],
   );
-  const loadValues = React.useMemo(
-    () => samples.map((s) => s.loadAverage1m ?? 0),
+  const interactionValues = React.useMemo(
+    () => samples.map((s) => s.interactionsLastMinute ?? 0),
     [samples],
   );
   const cpuValues = React.useMemo(
@@ -260,7 +284,7 @@ export function LoadTimeSeriesPanel({ history, serverLabel }: LoadTimeSeriesPane
   );
 
   const connStats = React.useMemo(() => summarize(connValues), [connValues]);
-  const loadStats = React.useMemo(() => summarize(loadValues), [loadValues]);
+  const interactionStats = React.useMemo(() => summarize(interactionValues), [interactionValues]);
   const cpuStats = React.useMemo(() => summarize(cpuValues), [cpuValues]);
 
   return (
@@ -315,15 +339,15 @@ export function LoadTimeSeriesPanel({ history, serverLabel }: LoadTimeSeriesPane
         />
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <SingleGrafanaChart
-            title={t('overview.loadAvg1m')}
-            values={loadValues}
+            title={t('overview.interactions1m')}
+            values={interactionValues}
             timestamps={timestamps}
-            stats={loadStats}
+            stats={interactionStats}
             strokeClass="stroke-amber-500"
             fillClass="fill-amber-500/15"
             dotClass="bg-amber-500 fill-amber-500"
-            decimals={2}
-            minFloor={0.5}
+            decimals={0}
+            minFloor={4}
             hoverIdx={hoverIdx}
             onHoverIdxChange={setHoverIdx}
           />
@@ -342,6 +366,28 @@ export function LoadTimeSeriesPanel({ history, serverLabel }: LoadTimeSeriesPane
             onHoverIdxChange={setHoverIdx}
           />
         </div>
+        {(topApis.length > 0 || topActions.length > 0) && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2.5 text-[11px]">
+            <span className="font-medium text-muted-foreground">
+              {topApis.length > 0
+                ? lang === 'vi'
+                  ? 'API gọi nhiều (15p):'
+                  : 'Top APIs (15m):'
+                : lang === 'vi'
+                  ? 'Tương tác gần đây (15p):'
+                  : 'Top Actions (15m):'}
+            </span>
+            {(topApis.length > 0 ? topApis : topActions).slice(0, 6).map((item) => (
+              <span
+                key={item.name}
+                className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 font-mono text-[10px] text-foreground"
+              >
+                <span>{item.name}</span>
+                <strong className="text-amber-600 dark:text-amber-400">{item.count}</strong>
+              </span>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

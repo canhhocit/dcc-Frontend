@@ -99,6 +99,11 @@ export function trackPortal(event, label = '', userId = '') {
       fetch('${collectEndpoint}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
     }
   } catch {}
+}
+
+// Goi them ham nay khi portal goi API (vd: trackApiCall('POST', '/api/wifi/connect'))
+export function trackApiCall(method, apiPath) {
+  return trackPortal('api_call', method.toUpperCase() + ' ' + apiPath);
 }`,
     [collectEndpoint],
   );

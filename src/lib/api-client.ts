@@ -267,6 +267,7 @@ export const apiClient = {
       apps: string[];
       topEvents: Array<{ name: string; count: number }>;
       topPages: Array<{ name: string; count: number }>;
+      topApis: Array<{ name: string; count: number }>;
       timeline: Array<{
         time: string;
         visits: number;

@@ -52,6 +52,7 @@ export interface SystemMetricsSnapshot {
   disks: DiskPartitionMetrics[];
   activeConnections?: number;
   loadAverage1m?: number;
+  interactionsLastMinute?: number;
 }
 
 export interface SystemOverview {
