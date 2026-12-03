@@ -105,7 +105,7 @@ export function buildApiUrl(path: string, query?: Record<string, string | number
   }
   const qs = params.toString();
   const fullUrl = `${base}${normalizedPath}${qs ? `?${qs}` : ''}`;
-  if (normalizedPath.includes('/stream')) {
+  if (normalizedPath.includes('/stream') || normalizedPath.endsWith('-stream')) {
     const token = getAuthToken();
     if (token) {
       return `${fullUrl}${qs ? '&' : '?'}token=${encodeURIComponent(token)}`;
