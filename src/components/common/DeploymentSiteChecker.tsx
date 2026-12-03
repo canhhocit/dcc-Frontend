@@ -16,13 +16,14 @@ const REFRESH_INTERVAL_MS = 15_000;
 async function checkSite(): Promise<SiteStatus> {
   const t0 = Date.now();
   try {
-    const res = await fetch(PORTAL_URL, {
-      method: 'HEAD',
+    const res = await fetch(`${PORTAL_URL.replace(/\/portal$/, '')}/site-info.json`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(8000),
     });
     const latencyMs = Date.now() - t0;
-    const site = (res.headers.get('X-Deployment-Site') || 'unknown') as SiteStatus['site'];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json() as { site?: string };
+    const site = (json.site === 'DC' || json.site === 'DR' ? json.site : 'unknown') as SiteStatus['site'];
     return { site, latencyMs, status: 'ok', checkedAt: new Date() };
   } catch (err: unknown) {
     return {
@@ -86,7 +87,7 @@ export function DeploymentSiteChecker() {
     }
     return (
       <Badge variant="muted" className="text-sm px-3 py-1">
-        ❓ Chưa xác định (chưa set DEPLOYMENT_SITE)
+        ❓ Chưa xác định (site-info.json chưa có)
       </Badge>
     );
   };
