@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { CheckCircle2, Download, FileSpreadsheet, Loader2, Plug, RotateCcw, Save, SlidersHorizontal, Upload } from 'lucide-react';
+import { CheckCircle2, Download, FileSpreadsheet, Loader2, RotateCcw, Save, SlidersHorizontal, Upload } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useLanguage, type AppLanguage } from '@/contexts/LanguageContext';
@@ -8,11 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/common/ErrorState';
-import { StatusBadge } from '@/components/common/StatusBadge';
-import type { AppSettings, BackupScope, ExcelImportResultDto, IntegrationStatus, ThemePreference } from '@/types/api';
+import type { AppSettings, BackupScope, ExcelImportResultDto, ThemePreference } from '@/types/api';
 
 interface SettingsFormState {
   metricsIntervalSeconds: string;
@@ -80,7 +78,6 @@ export function SettingsPage() {
 
   const [initial, setInitial] = React.useState<AppSettings | null>(null);
   const [form, setForm] = React.useState<SettingsFormState | null>(null);
-  const [integrations, setIntegrations] = React.useState<IntegrationStatus[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
   const [validationErrors, setValidationErrors] = React.useState<ValidationErrors>({});
@@ -102,25 +99,16 @@ export function SettingsPage() {
 
   const loadData = React.useCallback(async () => {
     setError(null);
-    const [settingsRes, integrationsRes] = await Promise.allSettled([
-      apiClient.getSettings(),
-      apiClient.getIntegrations(),
-    ]);
-
-    if (settingsRes.status === 'fulfilled') {
-      setInitial(settingsRes.value);
-      setForm(toFormState(settingsRes.value));
-      applySettings(settingsRes.value);
-    } else {
-      const err = settingsRes.reason;
+    try {
+      const settings = await apiClient.getSettings();
+      setInitial(settings);
+      setForm(toFormState(settings));
+      applySettings(settings);
+    } catch (err) {
       setError({
         message: err instanceof Error ? err.message : 'Failed to load settings',
         code: err instanceof ApiClientError ? err.code : undefined,
       });
-    }
-
-    if (integrationsRes.status === 'fulfilled') {
-      setIntegrations(integrationsRes.value);
     }
 
     setLoading(false);
@@ -609,50 +597,6 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Integrations & Extensibility Roadmap */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Plug className="h-3.5 w-3.5" aria-hidden="true" />
-            Integrations & Provider Roadmap
-          </CardTitle>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {integrations.filter((i) => i.available).length} / {integrations.length} active
-          </span>
-        </CardHeader>
-        <CardContent>
-          {integrations.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No integration providers reported.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {integrations.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-2 rounded-md border border-border bg-background p-3.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs font-semibold text-foreground">{item.name}</h4>
-                        <Badge variant="muted" className="font-mono text-[10px]">
-                          {item.phase}
-                        </Badge>
-                      </div>
-                      <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                        {item.category}
-                      </p>
-                    </div>
-                    <StatusBadge status={item.status} />
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }

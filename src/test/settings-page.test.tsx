@@ -28,26 +28,6 @@ describe('SettingsPage', () => {
     vi.spyOn(apiClient, 'getSystemOverview').mockRejectedValue(new Error('unused'));
     vi.spyOn(apiClient, 'getDockerStatus').mockRejectedValue(new Error('unused'));
     vi.spyOn(apiClient, 'getSettings').mockResolvedValue(defaultSettings);
-    vi.spyOn(apiClient, 'getIntegrations').mockResolvedValue([
-      {
-        id: 'jenkins',
-        name: 'Jenkins CI',
-        category: 'CI/CD',
-        status: 'planned',
-        available: false,
-        phase: 'Phase 4',
-        description: 'Build pipeline visibility',
-      },
-      {
-        id: 'argocd',
-        name: 'ArgoCD',
-        category: 'GitOps',
-        status: 'planned',
-        available: false,
-        phase: 'Phase 5',
-        description: 'GitOps sync monitoring',
-      },
-    ]);
     const updateSpy = vi.spyOn(apiClient, 'updateSettings').mockResolvedValue({
       ...defaultSettings,
       metricsIntervalSeconds: 5,
@@ -99,7 +79,6 @@ describe('SettingsPage', () => {
     });
 
     expect(screen.getByText(/Settings saved successfully/i)).toBeInTheDocument();
-    expect(screen.getByText('Jenkins CI')).toBeInTheDocument();
-    expect(screen.getByText('ArgoCD')).toBeInTheDocument();
+    expect(screen.queryByText('Integrations & Provider Roadmap')).not.toBeInTheDocument();
   });
 });

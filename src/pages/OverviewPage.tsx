@@ -619,9 +619,6 @@ export function OverviewPage() {
                     <p className="truncate text-xs font-medium text-foreground">{item.name}</p>
                     <div className="mt-0.5 flex items-center gap-1.5">
                       <span className="text-[11px] text-muted-foreground">{item.category}</span>
-                      <Badge variant="muted" className="px-1.5 py-0 text-[10px]">
-                        {item.phase}
-                      </Badge>
                     </div>
                   </div>
                   <StatusBadge status={item.status} />

@@ -267,7 +267,7 @@ const TRANSLATIONS = {
     'servers.remoteSection': 'Máy chủ SSH & VM từ xa',
 
     // VM Services
-    'services.title': 'Dịch vụ Systemd',
+    'services.title': 'Dịch vụ Hệ thống',
     'services.hideSystem': 'Ẩn service hệ thống',
     'services.streamLive': 'Xem trực tiếp',
     'services.restart': 'Khởi động lại',
@@ -277,7 +277,7 @@ const TRANSLATIONS = {
     // CI/CD
     'cicd.addJenkins': 'Thêm Jenkins',
     'cicd.addMonitor': 'Thêm theo dõi Deploy',
-    'cicd.monitorsTitle': 'Theo dõi Deploy & Sức khỏe',
+    'cicd.monitorsTitle': 'Theo dõi Deploy',
     'cicd.autoRefresh': 'Tự động cập nhật',
     'cicd.verifyAll': 'Kiểm tra tất cả',
     'cicd.verify': 'Kiểm tra',

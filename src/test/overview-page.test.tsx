@@ -132,5 +132,6 @@ describe('OverviewPage', () => {
     expect(screen.queryByText(/Docker Engine offline/i)).not.toBeInTheDocument();
     expect(screen.getByText('Configure Docker CLI path')).toBeInTheDocument();
     expect(screen.getByText('Jenkins CI')).toBeInTheDocument();
+    expect(screen.queryByText(/Phase \d+/i)).not.toBeInTheDocument();
   });
 });
