@@ -10,7 +10,6 @@ import {
   MemoryStick,
   Network,
   Plug,
-  Radio,
   Server,
 } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
@@ -85,7 +84,7 @@ export function OverviewPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
 
-  const { history, latest, connectionState, seedHistory } = useMetricsStream({
+  const { history, latest, seedHistory } = useMetricsStream({
     enabled: !error && Boolean(activeEnvId),
     maxPoints,
     envId: activeEnvId,
