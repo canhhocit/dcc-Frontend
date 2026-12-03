@@ -11,7 +11,7 @@ import {
   MousePointerClick,
   RefreshCw,
   Send,
-  Server,
+
   Trash2,
   Users,
   X,
@@ -449,26 +449,8 @@ export function PortalAnalyticsPage() {
         </div>
       </div>
 
-      {/* ── Section 2: DC / DR distribution ── */}
-      {apiData && (apiData.dcRequests > 0 || apiData.drRequests > 0) && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-xs font-semibold">
-              <Server className="h-3.5 w-3.5 text-primary" />
-              {isVi ? 'Phân phối DC / DR' : 'DC / DR Traffic Distribution'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap items-center gap-6 text-sm">
-              <SiteBar label="DC" count={apiData.dcRequests} total={apiData.totalRequests} color="bg-blue-500" />
-              <SiteBar label="DR" count={apiData.drRequests} total={apiData.totalRequests} color="bg-purple-500" />
-              {apiData.unknownSiteRequests > 0 && (
-                <SiteBar label={isVi ? 'Không rõ' : 'Unknown'} count={apiData.unknownSiteRequests} total={apiData.totalRequests} color="bg-muted" />
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+
+
 
       {/* ── Section 3: API Endpoint Table ── */}
       <Card>
@@ -660,27 +642,5 @@ function KpiCard({
   );
 }
 
-function SiteBar({
-  label,
-  count,
-  total,
-  color,
-}: {
-  label: string;
-  count: number;
-  total: number;
-  color: string;
-}) {
-  const fraction = total > 0 ? (count / total) * 100 : 0;
-  return (
-    <div className="flex min-w-[160px] flex-col gap-1">
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold text-foreground">{label}</span>
-        <span className="font-mono text-muted-foreground">{count} ({Math.round(fraction)}%)</span>
-      </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${fraction}%` }} />
-      </div>
-    </div>
-  );
-}
+
+
