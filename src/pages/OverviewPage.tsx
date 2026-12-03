@@ -19,6 +19,7 @@ import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useMetricsStream } from '@/hooks/useMetricsStream';
 import { SparklineChart } from '@/components/charts/SparklineChart';
+import { LoadTimeSeriesPanel } from '@/components/charts/LoadTimeSeriesPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -393,6 +394,12 @@ export function OverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Grafana-style Load & Connections Time-Series Panel */}
+      <LoadTimeSeriesPanel
+        history={history}
+        serverLabel={overview?.host.hostname ?? activeEnvId ?? 'local'}
+      />
 
       {/* Host Details & Docker Engine Summary */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

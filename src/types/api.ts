@@ -50,6 +50,8 @@ export interface SystemMetricsSnapshot {
   networkRxBytesPerSec: number;
   networkTxBytesPerSec: number;
   disks: DiskPartitionMetrics[];
+  activeConnections?: number;
+  loadAverage1m?: number;
 }
 
 export interface SystemOverview {

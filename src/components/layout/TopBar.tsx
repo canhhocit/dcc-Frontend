@@ -14,6 +14,7 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/services': 'title.services',
   '/cicd': 'title.cicd',
   '/cloud-apps': 'title.cloudApps',
+  '/monitoring': 'title.monitoring',
   '/argocd': 'title.argocd',
   '/docker': 'title.docker',
   '/containers': 'title.docker',

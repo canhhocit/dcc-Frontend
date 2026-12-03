@@ -16,6 +16,7 @@ import { LogsPage } from '@/pages/LogsPage';
 import { AuditPage } from '@/pages/AuditPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { CloudAppsPage } from '@/pages/CloudAppsPage';
+import { MonitoringPage } from '@/pages/MonitoringPage';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -48,6 +49,7 @@ export function AppRoutes() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/cicd" element={<CicdPage />} />
         <Route path="/cloud-apps" element={<CloudAppsPage />} />
+        <Route path="/monitoring" element={<MonitoringPage />} />
         <Route path="/argocd" element={<ArgoCdPage />} />
         <Route path="/docker" element={<DockerPage />} />
         <Route path="/containers" element={<Navigate to="/docker?tab=containers" replace />} />

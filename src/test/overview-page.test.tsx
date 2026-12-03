@@ -120,11 +120,11 @@ describe('OverviewPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('24.5%')).toBeInTheDocument();
+      expect(screen.getAllByText('24.5%').length).toBeGreaterThan(0);
     });
 
     // Host metrics & details still work
-    expect(screen.getByText('dev-workstation')).toBeInTheDocument();
+    expect(screen.getAllByText('dev-workstation').length).toBeGreaterThan(0);
     expect(screen.getByText('AMD Ryzen 9 7950X')).toBeInTheDocument();
     expect(screen.getByText('Local Disk (C:)')).toBeInTheDocument();
 
