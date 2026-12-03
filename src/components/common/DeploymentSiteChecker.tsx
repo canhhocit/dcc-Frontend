@@ -16,14 +16,16 @@ const REFRESH_INTERVAL_MS = 15_000;
 async function checkSite(): Promise<SiteStatus> {
   const t0 = Date.now();
   try {
-    const res = await fetch(`${PORTAL_URL.replace(/\/portal$/, '')}/site-info.json`, {
+    const res = await fetch('/api/v1/system/portal-site', {
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(10000),
     });
     const latencyMs = Date.now() - t0;
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json() as { site?: string };
-    const site = (json.site === 'DC' || json.site === 'DR' ? json.site : 'unknown') as SiteStatus['site'];
+    const json = await res.json() as { data?: { site?: string; reachable?: boolean; error?: string } };
+    const data = json.data ?? {};
+    if (!data.reachable) throw new Error(data.error ?? 'Portal không phản hồi');
+    const site = (data.site === 'DC' || data.site === 'DR' ? data.site : 'unknown') as SiteStatus['site'];
     return { site, latencyMs, status: 'ok', checkedAt: new Date() };
   } catch (err: unknown) {
     return {
