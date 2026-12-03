@@ -93,11 +93,13 @@ export function trackPortal(event, label = '', userId = '') {
       page: location.pathname,
       label,
     });
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon('${collectEndpoint}', new Blob([body], { type: 'application/json' }));
-    } else {
-      fetch('${collectEndpoint}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
-    }
+    fetch('${collectEndpoint}', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+      credentials: 'omit',
+    }).catch(() => {});
   } catch {}
 }
 
