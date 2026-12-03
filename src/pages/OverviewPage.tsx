@@ -295,22 +295,6 @@ export function OverviewPage() {
     <div className="space-y-5">
       {/* Live stream bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <Radio
-            className={`h-3.5 w-3.5 ${
-              connectionState === 'connected' ? 'text-emerald-500' : 'text-amber-500'
-            }`}
-            aria-hidden="true"
-          />
-          <span>
-            Metrics stream:{' '}
-            <strong className="font-medium text-foreground capitalize">{connectionState}</strong>
-          </span>
-          <span className="text-border">|</span>
-          <span className="font-mono text-[11px] tabular-nums">
-            {history.length} samples buffered
-          </span>
-        </div>
         {activeSnapshot && (
           <span className="font-mono text-[11px] tabular-nums">
             Updated {formatTimeShort(activeSnapshot.timestamp)}
