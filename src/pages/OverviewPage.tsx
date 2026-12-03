@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/common/ErrorState';
+import { DeploymentSiteChecker } from '@/components/common/DeploymentSiteChecker';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import {
   formatBytes,
@@ -300,6 +301,9 @@ export function OverviewPage() {
           </span>
         )}
       </div>
+
+      {/* Portal WiFi Deployment Site Checker */}
+      <DeploymentSiteChecker />
 
       {/* Realtime Root Cluster Status (DC / DR) */}
       {displayRootServers.length > 0 && (
