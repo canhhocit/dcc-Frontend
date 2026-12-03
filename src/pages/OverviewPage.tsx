@@ -42,10 +42,41 @@ import type {
 
 export function OverviewPage() {
   const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
-  const { activeEnvId, activeEnv, setActiveEnvId } = useEnvironment();
+  const { environments, activeEnvId, activeEnv, setActiveEnvId } = useEnvironment();
   const { statuses: rootStatuses } = useRootServerStatus();
   const { t } = useLanguage();
+  const [showRootClusters, setShowRootClusters] = React.useState(true);
   const maxPoints = settings?.metricsHistorySize ?? 60;
+
+  const displayRootServers = React.useMemo(() => {
+    const statusById = new Map(rootStatuses.map((s) => [s.envId, s]));
+    const rootsFromEnvs = environments.filter(
+      (e) => e.id !== 'local' && !e.jumpEnvId,
+    );
+    if (rootsFromEnvs.length === 0) {
+      return rootStatuses.map((s) => ({
+        envId: s.envId,
+        name: s.name,
+        host: s.host,
+        port: s.port,
+        state: s.status,
+        latencyMs: s.latencyMs,
+        timestamp: s.timestamp,
+      }));
+    }
+    return rootsFromEnvs.map((env) => {
+      const live = statusById.get(env.id);
+      return {
+        envId: env.id,
+        name: env.name,
+        host: env.host,
+        port: env.port,
+        state: live ? live.status : ('CHECKING' as const),
+        latencyMs: live?.latencyMs ?? 0,
+        timestamp: live?.timestamp ?? '',
+      };
+    });
+  }, [environments, rootStatuses]);
 
   const [overview, setOverview] = React.useState<SystemOverview | null>(null);
   const [docker, setDocker] = React.useState<DockerStatus | null>(null);
@@ -288,7 +319,7 @@ export function OverviewPage() {
       </div>
 
       {/* Realtime Root Cluster Status (DC / DR) */}
-      {rootStatuses.length > 0 && (
+      {displayRootServers.length > 0 && (
         <Card>
           <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
             <div>
@@ -300,65 +331,93 @@ export function OverviewPage() {
                 {t('overview.rootClusterSub')}
               </p>
             </div>
-            <Badge
-              variant={
-                rootStatuses.every((s) => s.status === 'ONLINE') ? 'success' : 'destructive'
-              }
-            >
-              {rootStatuses.filter((s) => s.status === 'ONLINE').length} / {rootStatuses.length}{' '}
-              {t('overview.onlineCount')}
-            </Badge>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {rootStatuses.map((srv) => {
-                const isOnline = srv.status === 'ONLINE';
-                const isSelected = activeEnvId === srv.envId;
-                return (
-                  <button
-                    key={srv.envId}
-                    type="button"
-                    onClick={() => setActiveEnvId(srv.envId)}
-                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
-                      isSelected
-                        ? 'border-primary bg-primary/5'
-                        : isOnline
-                          ? 'border-border bg-background hover:bg-accent/50'
-                          : 'border-destructive/50 bg-destructive/5 hover:bg-destructive/10'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                            isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
-                          }`}
-                        />
-                        <span className="truncate text-xs font-semibold text-foreground">
-                          {srv.name}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                        {srv.host}:{srv.port}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right font-mono text-[10px]">
-                      <div
-                        className={`font-semibold ${
-                          isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
-                        }`}
-                      >
-                        {isOnline ? 'ONLINE' : 'OFFLINE'}
-                      </div>
-                      <div className="text-muted-foreground">
-                        {isOnline ? `${srv.latencyMs} ms` : formatTimeShort(srv.timestamp)}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-2">
+              <Badge
+                variant={
+                  displayRootServers.some((s) => s.state === 'OFFLINE')
+                    ? 'destructive'
+                    : displayRootServers.every((s) => s.state === 'ONLINE')
+                      ? 'success'
+                      : 'outline'
+                }
+              >
+                {displayRootServers.filter((s) => s.state === 'ONLINE').length} /{' '}
+                {displayRootServers.length} {t('overview.onlineCount')}
+              </Badge>
+              <button
+                type="button"
+                onClick={() => setShowRootClusters((prev) => !prev)}
+                className="rounded border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                {showRootClusters ? t('overview.hide') : t('overview.show')}
+              </button>
             </div>
-          </CardContent>
+          </CardHeader>
+          {showRootClusters && (
+            <CardContent className="pt-0">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                {displayRootServers.map((srv) => {
+                  const isOnline = srv.state === 'ONLINE';
+                  const isOffline = srv.state === 'OFFLINE';
+                  const isSelected = activeEnvId === srv.envId;
+                  return (
+                    <button
+                      key={srv.envId}
+                      type="button"
+                      onClick={() => setActiveEnvId(srv.envId)}
+                      className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
+                        isSelected
+                          ? 'border-primary bg-primary/5'
+                          : isOffline
+                            ? 'border-destructive/50 bg-destructive/5 hover:bg-destructive/10'
+                            : 'border-border bg-background hover:bg-accent/50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                              isOnline
+                                ? 'bg-emerald-500 animate-pulse'
+                                : isOffline
+                                  ? 'bg-red-500'
+                                  : 'bg-amber-400 animate-pulse'
+                            }`}
+                          />
+                          <span className="truncate text-xs font-semibold text-foreground">
+                            {srv.name}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                          {srv.host}:{srv.port}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right font-mono text-[10px]">
+                        <div
+                          className={`font-semibold ${
+                            isOnline
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : isOffline
+                                ? 'text-destructive'
+                                : 'text-amber-600 dark:text-amber-400'
+                          }`}
+                        >
+                          {isOnline ? 'ACTIVE' : isOffline ? 'DEACTIVE' : 'CHECKING'}
+                        </div>
+                        <div className="text-muted-foreground">
+                          {isOnline
+                            ? `${srv.latencyMs} ms`
+                            : isOffline && srv.timestamp
+                              ? formatTimeShort(srv.timestamp)
+                              : '...'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </CardContent>
+          )}
         </Card>
       )}
 
