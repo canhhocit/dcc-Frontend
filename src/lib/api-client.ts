@@ -256,6 +256,41 @@ export const apiClient = {
   getRootServerStatusStreamUrl: () =>
     buildApiUrl('/api/v1/environments/status-stream'),
 
+  // Portal Analytics (In-Memory, Zero DB)
+  getPortalAnalyticsSummary: (app?: string, minutes = 60) =>
+    request<{
+      activeUsers5m: number;
+      uniqueSessions: number;
+      totalEvents: number;
+      apps: string[];
+      topEvents: Array<{ name: string; count: number }>;
+      topPages: Array<{ name: string; count: number }>;
+      timeline: Array<{ time: string; count: number }>;
+      recentEvents: Array<{
+        app: string;
+        sessionId: string;
+        userId: string;
+        event: string;
+        page: string;
+        label: string;
+        timestamp: string;
+      }>;
+    }>('/api/v1/portal-analytics/summary', { query: { app, minutes } }),
+  clearPortalAnalytics: () =>
+    request<null>('/api/v1/portal-analytics/clear', { method: 'DELETE' }),
+  sendPortalAnalyticsTestEvent: (payload: {
+    app: string;
+    sessionId: string;
+    userId?: string;
+    event: string;
+    page: string;
+    label?: string;
+  }) =>
+    request<null>('/api/v1/portal-analytics/collect', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   // Docker Status & Containers
   getDockerStatus: (envId = 'local') =>
     request<DockerStatus>('/api/v1/docker/status', { query: { envId } }),
