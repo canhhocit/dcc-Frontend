@@ -17,6 +17,7 @@ import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useRootServerStatus } from '@/contexts/RootServerStatusContext';
 import { useMetricsStream } from '@/hooks/useMetricsStream';
 import { SparklineChart } from '@/components/charts/SparklineChart';
 import { LoadTimeSeriesPanel } from '@/components/charts/LoadTimeSeriesPanel';
@@ -41,7 +42,8 @@ import type {
 
 export function OverviewPage() {
   const { settings, refreshTick, setHostname, setDockerStatus } = useAppStatus();
-  const { activeEnvId, activeEnv } = useEnvironment();
+  const { activeEnvId, activeEnv, setActiveEnvId } = useEnvironment();
+  const { statuses: rootStatuses } = useRootServerStatus();
   const { t } = useLanguage();
   const maxPoints = settings?.metricsHistorySize ?? 60;
 
@@ -284,6 +286,81 @@ export function OverviewPage() {
           </span>
         )}
       </div>
+
+      {/* Realtime Root Cluster Status (DC / DR) */}
+      {rootStatuses.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-2 py-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-xs font-semibold">
+                <Server className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>{t('overview.rootClusterTitle')}</span>
+              </CardTitle>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {t('overview.rootClusterSub')}
+              </p>
+            </div>
+            <Badge
+              variant={
+                rootStatuses.every((s) => s.status === 'ONLINE') ? 'success' : 'destructive'
+              }
+            >
+              {rootStatuses.filter((s) => s.status === 'ONLINE').length} / {rootStatuses.length}{' '}
+              {t('overview.onlineCount')}
+            </Badge>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {rootStatuses.map((srv) => {
+                const isOnline = srv.status === 'ONLINE';
+                const isSelected = activeEnvId === srv.envId;
+                return (
+                  <button
+                    key={srv.envId}
+                    type="button"
+                    onClick={() => setActiveEnvId(srv.envId)}
+                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors ${
+                      isSelected
+                        ? 'border-primary bg-primary/5'
+                        : isOnline
+                          ? 'border-border bg-background hover:bg-accent/50'
+                          : 'border-destructive/50 bg-destructive/5 hover:bg-destructive/10'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                            isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'
+                          }`}
+                        />
+                        <span className="truncate text-xs font-semibold text-foreground">
+                          {srv.name}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+                        {srv.host}:{srv.port}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right font-mono text-[10px]">
+                      <div
+                        className={`font-semibold ${
+                          isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
+                        }`}
+                      >
+                        {isOnline ? 'ONLINE' : 'OFFLINE'}
+                      </div>
+                      <div className="text-muted-foreground">
+                        {isOnline ? `${srv.latencyMs} ms` : formatTimeShort(srv.timestamp)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* KPI Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

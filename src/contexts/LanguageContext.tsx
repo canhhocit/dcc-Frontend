@@ -43,6 +43,9 @@ const TRANSLATIONS = {
     'overview.loadMonitorSub': 'Realtime TCP connections, Load 1m & CPU% for per-server load testing',
     'overview.activeConnections': 'Active Connections',
     'overview.loadAvg1m': 'Load Avg (1m)',
+    'overview.rootClusterTitle': 'Root Servers Live Status',
+    'overview.rootClusterSub': 'Realtime 6s heartbeat across root clusters (DC / DR)',
+    'overview.onlineCount': 'online',
     'status.checking': 'Checking',
 
     // Common Actions
@@ -267,6 +270,9 @@ const TRANSLATIONS = {
     'overview.loadMonitorSub': 'Theo dõi số kết nối TCP, Load 1m & CPU% để test tải từng server',
     'overview.activeConnections': 'Số kết nối (TCP)',
     'overview.loadAvg1m': 'Load Avg (1m)',
+    'overview.rootClusterTitle': 'Trạng thái Máy chủ gốc (Thời gian thực)',
+    'overview.rootClusterSub': 'Kiểm tra mỗi 6 giây toàn bộ cụm DC / DR',
+    'overview.onlineCount': 'đang hoạt động',
     'status.checking': 'Đang kiểm tra',
 
     // Common Actions
