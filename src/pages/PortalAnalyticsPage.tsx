@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Copy,
+
   Eye,
   MousePointerClick,
   RefreshCw,
@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
-import { apiClient, getApiBaseUrl } from '@/lib/api-client';
+import { apiClient } from '@/lib/api-client';
 import { formatTimeShort } from '@/lib/utils';
 
 // ─── Type aliases ────────────────────────────────────────────────────────────
@@ -350,47 +350,7 @@ export function PortalAnalyticsPage() {
     return () => window.clearInterval(timer);
   }, [loadAll]);
 
-  const collectEndpoint = React.useMemo(() => {
-    const base = getApiBaseUrl();
-    return base
-      ? `${base}/api/v1/portal-analytics/collect`
-      : `${window.location.origin}/api/v1/portal-analytics/collect`;
-  }, []);
 
-  const jsSnippet = React.useMemo(
-    () => `// Fire-and-forget: khong anh huong toc do portal wifi
-export function trackPortal(event, label = '', userId = '') {
-  try {
-    const sid = sessionStorage.getItem('dcc_sid') || (crypto.randomUUID?.() || String(Math.random()));
-    sessionStorage.setItem('dcc_sid', sid);
-    const body = JSON.stringify({
-      app: 'wifi-portal',
-      sessionId: sid,
-      userId,
-      event, // vd: 'page_view', 'click_connect_wifi', 'submit_voucher'
-      page: location.pathname,
-      label,
-    });
-    fetch('${collectEndpoint}', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      keepalive: true,
-      credentials: 'omit',
-    }).catch(() => {});
-  } catch {}
-}`,
-    [collectEndpoint],
-  );
-
-  const handleCopySnippet = async () => {
-    try {
-      await navigator.clipboard.writeText(jsSnippet);
-      pushToast({ variant: 'success', title: isVi ? 'Đã copy đoạn mã' : 'Snippet copied' });
-    } catch {
-      pushToast({ variant: 'error', title: isVi ? 'Không thể copy' : 'Failed to copy' });
-    }
-  };
 
   const handleSendTest = async () => {
     setSendingTest(true);
@@ -664,16 +624,7 @@ export function trackPortal(event, label = '', userId = '') {
         </CardContent>
       </Card>
 
-      {/* ── Section 8: Integration Snippet ── */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-xs font-semibold">{isVi ? 'Mã nhúng Portal WiFi' : 'WiFi Portal Integration Snippet'}</CardTitle>
-          <Button variant="outline" size="sm" onClick={handleCopySnippet}><Copy className="mr-1.5 h-3.5 w-3.5" />Copy</Button>
-        </CardHeader>
-        <CardContent>
-          <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 font-mono text-[11px] text-foreground">{jsSnippet}</pre>
-        </CardContent>
-      </Card>
+
     </div>
   );
 }
