@@ -272,7 +272,7 @@ export function DeploymentSiteChecker() {
           {/* Status badges */}
           <div className="absolute top-2 right-2 flex gap-2">
             {state.isCached && (
-              <Badge variant="secondary" className="text-[10px] font-mono">CACHED</Badge>
+              <Badge variant="default" className="text-[10px] font-mono">CACHED</Badge>
             )}
           </div>
         </div>
