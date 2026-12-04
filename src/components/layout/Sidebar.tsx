@@ -4,6 +4,7 @@ import {
   Cloud,
   Container,
   Cpu,
+  FileText,
   GitBranch,
   GitMerge,
   MousePointerClick,
@@ -31,6 +32,7 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: '/argocd', labelKey: 'nav.argocd', icon: GitMerge, end: false },
   { to: '/docker', labelKey: 'nav.docker', icon: Container, end: false },
   { to: '/logs', labelKey: 'nav.logs', icon: ScrollText, end: false },
+  { to: '/logs-viewer', labelKey: 'nav.logsViewer', icon: FileText, end: false },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings, end: false },
 ];
 

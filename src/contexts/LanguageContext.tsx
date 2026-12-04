@@ -17,6 +17,7 @@ const TRANSLATIONS = {
     'nav.argocd': 'ArgoCD',
     'nav.docker': 'Docker',
     'nav.logs': 'Logs',
+    'nav.logsViewer': 'System Logs',
     'nav.settings': 'Settings',
     'brand.subtitle': 'local console',
 
@@ -248,6 +249,7 @@ const TRANSLATIONS = {
     'nav.argocd': 'ArgoCD',
     'nav.docker': 'Docker',
     'nav.logs': 'Nhật ký',
+    'nav.logsViewer': 'Nhật ký Hệ thống',
     'nav.settings': 'Cài đặt',
     'brand.subtitle': 'bảng điều khiển',
 

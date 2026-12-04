@@ -1,54 +1,140 @@
 import * as React from 'react';
-import { RefreshCw, Wifi } from 'lucide-react';
+import { AlertCircle, Building2, RefreshCw, ShieldAlert, Wifi } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
-interface SiteStatus {
-  site: 'DC' | 'DR' | 'unknown';
+type SiteStatus = 'DC' | 'DR' | null;
+type CheckStatus = 'idle' | 'checking' | 'ok' | 'error';
+
+interface CheckResult {
+  status: CheckStatus;
+  site: SiteStatus;
   latencyMs: number | null;
-  status: 'ok' | 'error' | 'checking';
-  checkedAt: Date | null;
+  timestamp: Date | null;
   errorMsg?: string;
+  isCached?: boolean;
 }
 
-const PORTAL_URL = 'https://wifi-haiphong-uat.duckdns.org/portal';
-const REFRESH_INTERVAL_MS = 15_000;
+interface HealthCheck {
+  success: boolean;
+  site: SiteStatus;
+  latencyMs: number | null;
+  timestamp: Date;
+}
 
-async function checkSite(): Promise<SiteStatus> {
-  const t0 = Date.now();
+const REFRESH_INTERVAL_MS = 15_000;
+const CACHE_TTL_MS = 10_000;
+const MAX_HISTORY = 10;
+
+let lastCheckTime = 0;
+let cachedResult: CheckResult | null = null;
+
+async function checkSite(): Promise<CheckResult> {
+  const now = Date.now();
+
+  // Return cached result if still fresh
+  if (cachedResult && (now - lastCheckTime) < CACHE_TTL_MS) {
+    return { ...cachedResult, isCached: true };
+  }
+
+  const startTime = performance.now();
+
   try {
-    const res = await fetch('/api/v1/system/portal-site', {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
+    const response = await fetch('/api/v1/system/portal-site', {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
     });
-    const latencyMs = Date.now() - t0;
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const json = await res.json() as { data?: { site?: string; reachable?: boolean; error?: string } };
-    const data = json.data ?? {};
-    if (!data.reachable) throw new Error(data.error ?? 'Portal không phản hồi');
-    const site = (data.site === 'DC' || data.site === 'DR' ? data.site : 'unknown') as SiteStatus['site'];
-    return { site, latencyMs, status: 'ok', checkedAt: new Date() };
-  } catch (err: unknown) {
+
+    const latencyMs = Math.round(performance.now() - startTime);
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      return {
+        status: 'error',
+        site: null,
+        latencyMs: null,
+        timestamp: new Date(),
+        errorMsg: `HTTP ${response.status}: ${errorText}`,
+      };
+    }
+
+    const apiResponse = await response.json();
+
+    // Backend returns ApiResponse<Map<String, Object>>
+    // Structure: { success: true, data: { site: "DC"/"DR", latencyMs: 123, ... } }
+    if (!apiResponse.success || !apiResponse.data) {
+      return {
+        status: 'error',
+        site: null,
+        latencyMs: null,
+        timestamp: new Date(),
+        errorMsg: apiResponse.error?.message || 'Invalid response format',
+      };
+    }
+
+    const data = apiResponse.data;
+
+    // Check if portal returned error
+    if (data.error) {
+      return {
+        status: 'error',
+        site: null,
+        latencyMs: data.latencyMs || null,
+        timestamp: new Date(),
+        errorMsg: data.error,
+      };
+    }
+
+    const site = data.site === 'DC' ? 'DC' : data.site === 'DR' ? 'DR' : null;
+
+    const result: CheckResult = {
+      status: 'ok',
+      site,
+      latencyMs: data.latencyMs || latencyMs,
+      timestamp: new Date(),
+      isCached: data.cached || false,
+    };
+
+    lastCheckTime = now;
+    cachedResult = result;
+    return result;
+  } catch (error) {
     return {
-      site: 'unknown',
-      latencyMs: null,
       status: 'error',
-      checkedAt: new Date(),
-      errorMsg: err instanceof Error ? err.message : String(err),
+      site: null,
+      latencyMs: null,
+      timestamp: new Date(),
+      errorMsg: error instanceof Error ? error.message : 'Unknown error',
     };
   }
 }
 
 export function DeploymentSiteChecker() {
-  const [state, setState] = React.useState<SiteStatus>({
-    site: 'unknown',
+  const [state, setState] = React.useState<CheckResult>({
+    status: 'idle',
+    site: null,
     latencyMs: null,
-    status: 'checking',
-    checkedAt: null,
+    timestamp: null,
   });
+  const [healthHistory, setHealthHistory] = React.useState<HealthCheck[]>([]);
 
   const refresh = React.useCallback(() => {
     setState(s => ({ ...s, status: 'checking' }));
-    checkSite().then(setState);
+    checkSite().then(result => {
+      setState(result);
+
+      // Update health history
+      setHealthHistory(prev => {
+        const newCheck: HealthCheck = {
+          success: result.status === 'ok',
+          site: result.site,
+          latencyMs: result.latencyMs,
+          timestamp: new Date(),
+        };
+        return [newCheck, ...prev].slice(0, MAX_HISTORY);
+      });
+    });
   }, []);
 
   React.useEffect(() => {
@@ -57,83 +143,179 @@ export function DeploymentSiteChecker() {
     return () => clearInterval(id);
   }, [refresh]);
 
-  const siteBadge = () => {
-    if (state.status === 'checking') {
-      return (
-        <Badge variant="muted" className="text-sm px-3 py-1 gap-1.5">
-          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-          Đang kiểm tra...
-        </Badge>
-      );
-    }
-    if (state.status === 'error') {
-      return (
-        <Badge variant="destructive" className="text-sm px-3 py-1">
-          Lỗi kết nối
-        </Badge>
-      );
-    }
-    if (state.site === 'DC') {
-      return (
-        <Badge className="text-sm px-3 py-1 bg-blue-600 hover:bg-blue-600 text-white">
-          🏢 DC — Trung tâm dữ liệu chính
-        </Badge>
-      );
-    }
-    if (state.site === 'DR') {
-      return (
-        <Badge className="text-sm px-3 py-1 bg-orange-500 hover:bg-orange-500 text-white">
-          🔄 DR — Trung tâm dự phòng
-        </Badge>
-      );
-    }
-    return (
-      <Badge variant="muted" className="text-sm px-3 py-1">
-        ❓ Chưa xác định (site-info.json chưa có)
-      </Badge>
-    );
+  const getLatencyColor = (ms: number | null): string => {
+    if (ms === null) return 'text-muted-foreground';
+    if (ms < 100) return 'text-emerald-600';
+    if (ms < 300) return 'text-amber-600';
+    return 'text-red-600';
   };
 
+  const getBgColor = (ms: number | null): string => {
+    if (ms === null) return 'bg-muted';
+    if (ms < 100) return 'bg-emerald-50';
+    if (ms < 300) return 'bg-amber-50';
+    return 'bg-red-50';
+  };
+
+  const successRate = healthHistory.length > 0
+    ? Math.round((healthHistory.filter(h => h.success).length / healthHistory.length) * 100)
+    : 0;
+
   return (
-    <div className="flex flex-col gap-2 rounded-lg border p-4 bg-card">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          <Wifi className="h-4 w-4" />
-          Portal WiFi đang chạy tại
+    <Card>
+      {/* Header */}
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <Wifi className="h-5 w-5 text-primary" />
+            {state.status === 'checking' && (
+              <span className="absolute -top-1 -right-1 h-3 w-3 bg-amber-500 rounded-full animate-pulse" />
+            )}
+          </div>
+          <div>
+            <CardTitle className="text-sm font-semibold">Portal WiFi Deployment Site</CardTitle>
+            <p className="text-xs text-muted-foreground">Real-time endpoint monitoring</p>
+          </div>
         </div>
         <button
           onClick={refresh}
           disabled={state.status === 'checking'}
-          className="text-muted-foreground hover:text-foreground transition-colors"
-          title="Kiểm tra lại"
+          className="rounded-md p-1.5 hover:bg-accent disabled:opacity-50 transition-colors"
+          title="Refresh now"
         >
-          <RefreshCw className={`h-4 w-4 ${state.status === 'checking' ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`h-4 w-4 text-muted-foreground ${state.status === 'checking' ? 'animate-spin' : ''}`} />
         </button>
-      </div>
+      </CardHeader>
 
-      <div className="flex items-center gap-3">
-        {siteBadge()}
-        {state.latencyMs !== null && (
-          <span className="text-xs text-muted-foreground">
-            {state.latencyMs} ms
-          </span>
+      {/* Main Status Display */}
+      <CardContent className="space-y-4">
+        <div className={cn(
+          'relative min-h-[128px] rounded-lg border p-4 flex items-center transition-colors',
+          state.status === 'ok' && state.latencyMs !== null ? getBgColor(state.latencyMs) : 'bg-muted'
+        )}>
+          {state.status === 'checking' ? (
+            <div className="flex items-center gap-3 w-full">
+              <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center">
+                <RefreshCw className="h-6 w-6 text-muted-foreground animate-spin" />
+              </div>
+              <div>
+                <div className="text-lg font-semibold">Checking...</div>
+                <div className="text-sm text-muted-foreground">Fetching deployment site</div>
+              </div>
+            </div>
+          ) : state.status === 'error' ? (
+            <div className="flex items-center gap-3 w-full">
+              <div className="h-12 w-12 rounded-full bg-red-100 flex items-center justify-center">
+                <AlertCircle className="h-6 w-6 text-red-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="text-lg font-semibold text-red-900">Connection Error</div>
+                <div className="text-sm text-red-700 truncate">{state.errorMsg}</div>
+              </div>
+            </div>
+          ) : state.site === 'DC' ? (
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-full bg-blue-100 flex items-center justify-center ring-2 ring-blue-500">
+                  <Building2 className="h-6 w-6 text-blue-600" />
+                </div>
+                <div>
+                  <div className="text-2xl font-bold">Data Center</div>
+                  <div className="text-sm text-blue-600">Primary production site</div>
+                </div>
+              </div>
+
+              {state.latencyMs !== null && (
+                <div className="flex flex-col items-end">
+                  <span className="text-xs text-muted-foreground">Latency</span>
+                  <span className={cn('text-2xl font-mono font-bold', getLatencyColor(state.latencyMs))}>
+                    {state.latencyMs}
+                    <span className="text-sm ml-1">ms</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : state.site === 'DR' ? (
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-3">
+                <div className="h-12 w-12 rounded-full bg-orange-100 flex items-center justify-center ring-2 ring-orange-500 animate-pulse">
+                  <ShieldAlert className="h-6 w-6 text-orange-600" />
+                </div>
+                <div>
+                  <div className="text-2xl font-bold text-orange-900">Disaster Recovery</div>
+                  <div className="text-sm text-orange-600">Failover site active</div>
+                </div>
+              </div>
+
+              {state.latencyMs !== null && (
+                <div className="flex flex-col items-end">
+                  <span className="text-xs text-muted-foreground">Latency</span>
+                  <span className={cn('text-2xl font-mono font-bold', getLatencyColor(state.latencyMs))}>
+                    {state.latencyMs}
+                    <span className="text-sm ml-1">ms</span>
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 w-full">
+              <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center">
+                <AlertCircle className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <div>
+                <div className="text-lg font-semibold">Unknown Site</div>
+                <div className="text-sm text-muted-foreground">Could not determine deployment location</div>
+              </div>
+            </div>
+          )}
+
+          {/* Status badges */}
+          <div className="absolute top-2 right-2 flex gap-2">
+            {state.isCached && (
+              <Badge variant="secondary" className="text-[10px] font-mono">CACHED</Badge>
+            )}
+          </div>
+        </div>
+
+        {/* Health History */}
+        {healthHistory.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Health History (last {MAX_HISTORY} checks)</span>
+              <span className="font-medium">
+                Success Rate: <span className={successRate >= 90 ? 'text-emerald-600' : successRate >= 70 ? 'text-amber-600' : 'text-red-600'}>
+                  {successRate}%
+                </span>
+              </span>
+            </div>
+            <div className="flex gap-1 h-8">
+              {healthHistory.map((check, i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    'flex-1 rounded transition-colors',
+                    check.success
+                      ? check.latencyMs !== null && check.latencyMs < 100
+                        ? 'bg-emerald-500 hover:bg-emerald-600'
+                        : check.latencyMs !== null && check.latencyMs < 300
+                        ? 'bg-amber-500 hover:bg-amber-600'
+                        : 'bg-red-500 hover:bg-red-600'
+                      : 'bg-red-200 hover:bg-red-300'
+                  )}
+                  title={`${check.site || 'Unknown'} - ${check.latencyMs !== null ? check.latencyMs + 'ms' : 'N/A'} - ${check.timestamp.toLocaleTimeString()}`}
+                />
+              ))}
+            </div>
+          </div>
         )}
-      </div>
 
-      {state.status === 'error' && state.errorMsg && (
-        <p className="text-xs text-destructive">{state.errorMsg}</p>
-      )}
-
-      {state.checkedAt && (
-        <p className="text-xs text-muted-foreground">
-          Kiểm tra lần cuối: {state.checkedAt.toLocaleTimeString('vi-VN')}
-          {' · '}tự động mỗi {REFRESH_INTERVAL_MS / 1000}s
-        </p>
-      )}
-
-      <p className="text-xs text-muted-foreground/70">
-        {PORTAL_URL}
-      </p>
-    </div>
+        {/* Footer info */}
+        {state.timestamp && (
+          <div className="text-xs text-muted-foreground text-center">
+            Last updated: {state.timestamp.toLocaleTimeString()} • Auto-refresh every 15s
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

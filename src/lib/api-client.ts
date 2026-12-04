@@ -10,6 +10,7 @@ import type {
   AuditPage,
   AuthResultDto,
   AuthUserDto,
+  BackendLogsDto,
   BackupScope,
   ContainerActionResult,
   ContainerDetail,
@@ -37,6 +38,7 @@ import type {
   EnvironmentTestResultDto,
   EnvironmentUpsertRequest,
   ExcelImportResultDto,
+  FailoverEventDto,
   ImagePullResult,
   ImageRemoveResult,
   ImportDiscoveredVmRequest,
@@ -48,6 +50,7 @@ import type {
   JenkinsTestRequest,
   JenkinsTestResultDto,
   JenkinsUpsertRequest,
+  SiteStatusDto,
   SystemHealth,
   SystemMetricsSnapshot,
   SystemOverview,
@@ -616,4 +619,16 @@ export const apiClient = {
       body: JSON.stringify({ username, password, email: email || undefined }),
     }),
   getCurrentUser: () => request<AuthUserDto>('/api/v1/auth/me'),
+
+  // Admin DC/DR Log Viewer
+  getAdminSiteStatus: (envId: string) =>
+    request<SiteStatusDto>(`/api/v1/admin/logs/site-status?${new URLSearchParams({ envId }).toString()}`),
+  getAdminBackendLogs: (envId: string, lines = 100) =>
+    request<BackendLogsDto>(
+      `/api/v1/admin/logs/backend?${new URLSearchParams({ envId, lines: String(lines) }).toString()}`,
+    ),
+  getAdminFailoverEvents: (envId: string, lines = 50) =>
+    request<FailoverEventDto[]>(
+      `/api/v1/admin/logs/failover?${new URLSearchParams({ envId, lines: String(lines) }).toString()}`,
+    ),
 };

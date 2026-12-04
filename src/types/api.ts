@@ -653,3 +653,26 @@ export interface AuthResultDto {
   token: string;
   user: AuthUserDto;
 }
+
+// 13. Log Viewer (DC/DR monitoring)
+export interface SiteStatusDto {
+  site: string;              // "DC" or "DR" or "LOCAL"
+  hostname: string;
+  backendStatus: string;     // "active" or "inactive"
+  dbReplication: string;     // "streaming" or "stopped" or "N/A"
+  timestamp: string;
+}
+
+export interface BackendLogsDto {
+  site: string;
+  service: string;
+  logs: string;
+  timestamp: string;
+}
+
+export interface FailoverEventDto {
+  timestamp: string;
+  hostname: string;
+  message: string;
+  eventType: string;  // "FAILOVER" or "FAILBACK" or "WATCHDOG"
+}
