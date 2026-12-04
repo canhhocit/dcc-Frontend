@@ -23,7 +23,7 @@ interface HealthCheck {
   timestamp: Date;
 }
 
-const REFRESH_INTERVAL_MS = 15_000;
+const REFRESH_INTERVAL_MS = 45_000;
 const CACHE_TTL_MS = 10_000;
 const MAX_HISTORY = 10;
 
@@ -312,7 +312,7 @@ export function DeploymentSiteChecker() {
         {/* Footer info */}
         {state.timestamp && (
           <div className="text-xs text-muted-foreground text-center">
-            Last updated: {state.timestamp.toLocaleTimeString()} • Auto-refresh every 15s
+            Last updated: {state.timestamp.toLocaleTimeString()} • Auto-refresh every {REFRESH_INTERVAL_MS / 1000}s
           </div>
         )}
       </CardContent>
