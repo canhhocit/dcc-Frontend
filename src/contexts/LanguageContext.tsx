@@ -493,43 +493,34 @@ interface LanguageContextValue {
 }
 
 const LanguageContext = React.createContext<LanguageContextValue>({
-  lang: 'en',
+  lang: 'vi',
   setLang: () => undefined,
   toggleLang: () => undefined,
-  t: (key) => TRANSLATIONS.en[key],
+  t: (key) => TRANSLATIONS.vi[key] ?? TRANSLATIONS.en[key],
 });
 
-function readStoredLang(): AppLanguage {
-  try {
-    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'vi' || saved === 'en') {
-      return saved;
-    }
-  } catch {
-    // Ignore storage access errors
-  }
-  return 'en';
-}
-
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = React.useState<AppLanguage>(() => readStoredLang());
+  const lang: AppLanguage = 'vi';
 
-  const setLang = React.useCallback((next: AppLanguage) => {
-    setLangState(next);
+  React.useEffect(() => {
     try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+      window.localStorage.setItem(LANG_STORAGE_KEY, 'vi');
     } catch {
       // Ignore storage access errors
     }
   }, []);
 
+  const setLang = React.useCallback((_next: AppLanguage) => {
+    // Vietnamese only
+  }, []);
+
   const toggleLang = React.useCallback(() => {
-    setLang(lang === 'vi' ? 'en' : 'vi');
-  }, [lang, setLang]);
+    // Vietnamese only
+  }, []);
 
   const t = React.useCallback(
-    (key: TranslationKey) => TRANSLATIONS[lang][key] ?? TRANSLATIONS.en[key],
-    [lang],
+    (key: TranslationKey) => TRANSLATIONS.vi[key] ?? TRANSLATIONS.en[key],
+    [],
   );
 
   const value = React.useMemo<LanguageContextValue>(

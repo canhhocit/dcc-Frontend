@@ -4,61 +4,46 @@
 
 @layer base {
   :root {
-    --background: 0 0% 98.5%;
+    --background: 210 20% 97%;
     --surface: 0 0% 100%;
-    --surface-elevated: 240 5% 96%;
-    --foreground: 240 10% 6%;
-    --muted: 240 5% 94%;
-    --muted-foreground: 240 4% 42%;
-    --border: 240 6% 88%;
-    --input: 240 6% 84%;
+    --surface-elevated: 210 20% 95%;
+    --foreground: 222 47% 11%;
+    --muted: 210 20% 94%;
+    --muted-foreground: 215 16% 42%;
+    --border: 214 20% 88%;
+    --input: 214 20% 82%;
     --ring: 221 83% 53%;
-    --primary: 221 83% 53%;
+    --primary: 221 83% 48%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 5% 94%;
-    --secondary-foreground: 240 10% 10%;
-    --accent: 240 5% 93%;
-    --accent-foreground: 240 10% 10%;
-    --destructive: 0 74% 46%;
+    --secondary: 210 20% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --accent: 214 32% 94%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 100%;
-    --success: 142 72% 35%;
+    --success: 152 69% 31%;
     --success-foreground: 0 0% 100%;
     --warning: 32 95% 44%;
     --warning-foreground: 0 0% 100%;
     --radius: 0.5rem;
   }
 
-  .dark {
-    --background: 240 10% 4%;
-    --surface: 240 6% 7%;
-    --surface-elevated: 240 5% 10.5%;
-    --foreground: 0 0% 95%;
-    --muted: 240 4% 14%;
-    --muted-foreground: 240 5% 60%;
-    --border: 240 4% 17%;
-    --input: 240 4% 22%;
-    --ring: 217 91% 60%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4% 14%;
-    --secondary-foreground: 0 0% 95%;
-    --accent: 240 4% 15%;
-    --accent-foreground: 0 0% 96%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 142 70% 45%;
-    --success-foreground: 240 10% 4%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 240 10% 4%;
-  }
-
   * {
     @apply border-border;
   }
 
+  html {
+    color-scheme: light;
+  }
+
   body {
-    @apply bg-background text-foreground font-sans text-sm leading-normal;
+    @apply bg-background text-foreground text-sm leading-normal;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 }
 
@@ -66,10 +51,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle developer console scrollbars */
+/* Clean light scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -77,10 +62,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
+  background: #cbd5e1;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.5);
+  background: #94a3b8;
 }

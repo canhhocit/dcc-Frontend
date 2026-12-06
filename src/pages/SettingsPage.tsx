@@ -2,12 +2,11 @@ import * as React from 'react';
 import { CheckCircle2, Download, FileSpreadsheet, Loader2, RotateCcw, Save, SlidersHorizontal, Upload } from 'lucide-react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAppStatus } from '@/contexts/AppStatusContext';
-import { useLanguage, type AppLanguage } from '@/contexts/LanguageContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/common/ErrorState';
 import type { AppSettings, BackupScope, ExcelImportResultDto, ThemePreference } from '@/types/api';
@@ -73,7 +72,7 @@ export function validateSettingsForm(form: SettingsFormState): ValidationErrors 
 
 export function SettingsPage() {
   const { refreshTick, applySettings } = useAppStatus();
-  const { lang, setLang, t } = useLanguage();
+  const { t } = useLanguage();
   const { pushToast } = useToast();
 
   const [initial, setInitial] = React.useState<AppSettings | null>(null);
@@ -150,7 +149,7 @@ export function SettingsPage() {
       defaultLogTail: Number(form.defaultLogTail),
       dockerCommandTimeoutSeconds: Number(form.dockerCommandTimeoutSeconds),
       dockerCliPath: form.dockerCliPath.trim(),
-      theme: form.theme,
+      theme: 'light',
     };
 
     try {
@@ -220,16 +219,16 @@ export function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              Application Configuration
+              Cấu hình ứng dụng
             </CardTitle>
-            <span className="font-mono text-[11px] text-muted-foreground">SQLite persisted</span>
+            <span className="font-mono text-[11px] text-muted-foreground">Lưu trong SQLite</span>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                   <label htmlFor="metricsIntervalSeconds" className="mb-1 block text-xs font-medium">
-                    Metrics Sampling Interval (seconds)
+                    Chu kỳ thu thập chỉ số (giây)
                   </label>
                   <Input
                     id="metricsIntervalSeconds"
@@ -241,7 +240,7 @@ export function SettingsPage() {
                     className="font-mono"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Host telemetry sampling cadence (1–30 seconds).
+                    Tần suất đọc thông số máy chủ (1–30 giây).
                   </p>
                   {validationErrors.metricsIntervalSeconds && (
                     <p role="alert" className="mt-1 text-[11px] text-destructive">
@@ -252,7 +251,7 @@ export function SettingsPage() {
 
                 <div>
                   <label htmlFor="metricsHistorySize" className="mb-1 block text-xs font-medium">
-                    Metrics In-Memory Buffer Size
+                    Kích thước bộ đệm lịch sử chỉ số
                   </label>
                   <Input
                     id="metricsHistorySize"
@@ -264,7 +263,7 @@ export function SettingsPage() {
                     className="font-mono"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Ring-buffer depth kept in memory (10–300 samples, never stored in SQLite).
+                    Số mẫu giữ trong RAM (10–300 mẫu, không ghi xuống SQLite).
                   </p>
                   {validationErrors.metricsHistorySize && (
                     <p role="alert" className="mt-1 text-[11px] text-destructive">
@@ -275,7 +274,7 @@ export function SettingsPage() {
 
                 <div>
                   <label htmlFor="defaultLogTail" className="mb-1 block text-xs font-medium">
-                    Default Log Tail Lines
+                    Số dòng log mặc định
                   </label>
                   <Input
                     id="defaultLogTail"
@@ -287,7 +286,7 @@ export function SettingsPage() {
                     className="font-mono"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Initial lines fetched in Log Viewer (10–2000).
+                    Số dòng tải ban đầu trong Nhật ký (10–2000).
                   </p>
                   {validationErrors.defaultLogTail && (
                     <p role="alert" className="mt-1 text-[11px] text-destructive">
@@ -298,7 +297,7 @@ export function SettingsPage() {
 
                 <div>
                   <label htmlFor="dockerCommandTimeoutSeconds" className="mb-1 block text-xs font-medium">
-                    Docker Command Timeout (seconds)
+                    Thời gian chờ lệnh Docker (giây)
                   </label>
                   <Input
                     id="dockerCommandTimeoutSeconds"
@@ -310,7 +309,7 @@ export function SettingsPage() {
                     className="font-mono"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Maximum execution timeout for Docker CLI commands (3–120 seconds).
+                    Giới hạn thời gian thực thi lệnh Docker CLI (3–120 giây).
                   </p>
                   {validationErrors.dockerCommandTimeoutSeconds && (
                     <p role="alert" className="mt-1 text-[11px] text-destructive">
@@ -321,7 +320,7 @@ export function SettingsPage() {
 
                 <div>
                   <label htmlFor="dockerCliPath" className="mb-1 block text-xs font-medium">
-                    Docker CLI Path
+                    Đường dẫn Docker CLI
                   </label>
                   <Input
                     id="dockerCliPath"
@@ -331,55 +330,13 @@ export function SettingsPage() {
                     className="font-mono"
                   />
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Executable name or absolute path to the Docker binary.
+                    Tên lệnh hoặc đường dẫn tuyệt đối tới Docker binary.
                   </p>
                   {validationErrors.dockerCliPath && (
                     <p role="alert" className="mt-1 text-[11px] text-destructive">
                       {validationErrors.dockerCliPath}
                     </p>
                   )}
-                </div>
-
-                <div>
-                  <label htmlFor="theme" className="mb-1 block text-xs font-medium">
-                    Interface Theme
-                  </label>
-                  <Select
-                    id="theme"
-                    value={form.theme}
-                    onChange={(e) => updateField('theme', e.target.value as ThemePreference)}
-                    className="w-full"
-                  >
-                    <option value="dark">Dark (default)</option>
-                    <option value="light">Light</option>
-                    <option value="system">System preference</option>
-                  </Select>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Synced across sessions and TopBar quick toggle.
-                  </p>
-                  {validationErrors.theme && (
-                    <p role="alert" className="mt-1 text-[11px] text-destructive">
-                      {validationErrors.theme}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label htmlFor="app-language" className="mb-1 block text-xs font-medium">
-                    {t('settings.language')}
-                  </label>
-                  <Select
-                    id="app-language"
-                    value={lang}
-                    onChange={(e) => setLang(e.target.value as AppLanguage)}
-                    className="w-full"
-                  >
-                    <option value="en">English (EN)</option>
-                    <option value="vi">Tiếng Việt (VI)</option>
-                  </Select>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {t('settings.languageDesc')}
-                  </p>
                 </div>
               </div>
 
@@ -388,17 +345,17 @@ export function SettingsPage() {
                   {savedNotice && (
                     <span
                       role="status"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Settings saved successfully.
+                      Đã lưu cài đặt thành công.
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" type="button" onClick={handleReset} disabled={saving}>
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reset
+                    Khôi phục
                   </Button>
                   <Button type="submit" disabled={saving}>
                     {saving ? (
@@ -406,7 +363,7 @@ export function SettingsPage() {
                     ) : (
                       <Save className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    Save Settings
+                    Lưu cài đặt
                   </Button>
                 </div>
               </div>

@@ -3,7 +3,6 @@ import { apiClient } from '@/lib/api-client';
 import { useEnvironment } from '@/contexts/EnvironmentContext';
 import {
   applyThemeToDocument,
-  getStoredTheme,
   persistThemeLocally,
 } from '@/lib/theme';
 import type { AppSettings, DockerStatus, SystemHealth, ThemePreference } from '@/types/api';
@@ -37,30 +36,16 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
   const [dockerStatus, setDockerStatus] = React.useState<DockerStatus | null>(null);
   const [hostname, setHostname] = React.useState<string | null>(null);
   const [settings, setSettings] = React.useState<AppSettings | null>(null);
-  const [theme, setTheme] = React.useState<ThemePreference>(() => getStoredTheme());
-  const [resolvedTheme, setResolvedTheme] = React.useState<'dark' | 'light'>(() =>
-    applyThemeToDocument(getStoredTheme()),
-  );
+  const [theme] = React.useState<ThemePreference>('light');
+  const [resolvedTheme] = React.useState<'dark' | 'light'>(() => applyThemeToDocument('light'));
   const [refreshTick, setRefreshTick] = React.useState(0);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
-  // Keep DOM class synchronized with theme preference & OS changes when 'system'
+  // Enforce light mode permanently
   React.useEffect(() => {
-    setResolvedTheme(applyThemeToDocument(theme));
-    persistThemeLocally(theme);
-
-    if (theme !== 'system' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => {
-      setResolvedTheme(applyThemeToDocument('system'));
-    };
-    mql.addEventListener?.('change', onChange);
-    return () => {
-      mql.removeEventListener?.('change', onChange);
-    };
-  }, [theme]);
+    applyThemeToDocument('light');
+    persistThemeLocally('light');
+  }, []);
 
   const fetchCoreStatus = React.useCallback(
     async (includeSettings = false, envId = activeEnvId) => {
@@ -93,7 +78,6 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
 
       if (includeSettings && settingsRes.status === 'fulfilled' && settingsRes.value) {
         setSettings(settingsRes.value);
-        setTheme(settingsRes.value.theme);
       }
     },
     [activeEnvId],
@@ -113,30 +97,15 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
 
   const applySettings = React.useCallback((next: AppSettings) => {
     setSettings(next);
-    setTheme(next.theme);
   }, []);
 
-  const setThemePreference = React.useCallback(
-    async (next: ThemePreference, persistToBackend = false) => {
-      setTheme(next);
-      if (persistToBackend && settings) {
-        const updated: AppSettings = { ...settings, theme: next };
-        setSettings(updated);
-        try {
-          const saved = await apiClient.updateSettings(updated);
-          setSettings(saved);
-        } catch {
-          // Keep local theme applied even if backend is offline
-        }
-      }
-    },
-    [settings],
-  );
+  const setThemePreference = React.useCallback(async () => {
+    applyThemeToDocument('light');
+  }, []);
 
   const toggleTheme = React.useCallback(async () => {
-    const next: ThemePreference = resolvedTheme === 'dark' ? 'light' : 'dark';
-    await setThemePreference(next, true);
-  }, [resolvedTheme, setThemePreference]);
+    applyThemeToDocument('light');
+  }, []);
 
   const triggerGlobalRefresh = React.useCallback(async () => {
     setIsRefreshing(true);

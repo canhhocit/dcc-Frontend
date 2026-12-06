@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router-dom';
-import { LogOut, Moon, RefreshCw, Sun, User } from 'lucide-react';
+import { LogOut, RefreshCw, User } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage, type TranslationKey } from '@/contexts/LanguageContext';
@@ -23,6 +23,7 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/storage': 'title.minioStorage',
   '/web-terminal': 'title.webTerminal',
   '/logs': 'title.logs',
+  '/logs-viewer': 'nav.logsViewer',
   '/audit': 'title.audit',
   '/settings': 'title.settings',
 };
@@ -30,14 +31,12 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
 export function TopBar() {
   const location = useLocation();
   const { user, logout } = useAuth();
-  const { lang, toggleLang, t } = useLanguage();
+  const { t } = useLanguage();
   const {
     backendState,
     dockerStatus,
     hostname,
-    resolvedTheme,
     isRefreshing,
-    toggleTheme,
     triggerGlobalRefresh,
   } = useAppStatus();
 
@@ -45,14 +44,14 @@ export function TopBar() {
   const title = titleKey ? t(titleKey) : 'DevOps Control Center';
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-5">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
       <div className="flex min-w-0 items-center gap-3">
-        <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">{title}</h1>
+        <h1 className="truncate text-[15px] font-semibold tracking-tight text-foreground">{title}</h1>
         <EnvironmentSwitcher />
         {hostname && (
           <span
-            title="Resolved hostname of active environment"
-            className="hidden truncate max-w-[160px] font-mono text-[11px] text-muted-foreground lg:inline"
+            title="Hostname của máy chủ đang chọn"
+            className="hidden max-w-[160px] truncate rounded bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground lg:inline"
           >
             {hostname}
           </span>
@@ -68,19 +67,24 @@ export function TopBar() {
                 ? 'destructive'
                 : 'muted'
           }
-          aria-label={`Backend status: ${backendState}`}
+          aria-label={`Trạng thái Backend: ${backendState}`}
         >
           <span
             className={cn(
               'h-1.5 w-1.5 rounded-full',
-              backendState === 'online' && 'bg-emerald-500',
-              backendState === 'offline' && 'bg-red-500',
-              backendState === 'loading' && 'bg-muted-foreground',
+              backendState === 'online' && 'bg-emerald-600',
+              backendState === 'offline' && 'bg-red-600',
+              backendState === 'loading' && 'bg-slate-400',
             )}
             aria-hidden="true"
           />
           <span>
-            {t('status.backend')}: {backendState === 'online' ? t('status.live') : backendState === 'offline' ? t('status.offline') : t('status.checking')}
+            {t('status.backend')}:{' '}
+            {backendState === 'online'
+              ? t('status.live')
+              : backendState === 'offline'
+                ? t('status.offline')
+                : t('status.checking')}
           </span>
         </Badge>
 
@@ -92,26 +96,31 @@ export function TopBar() {
                 ? 'success'
                 : 'warning'
           }
-          aria-label={`Docker status: ${dockerStatus?.available ? 'live' : 'offline'}`}
+          aria-label={`Trạng thái Docker: ${dockerStatus?.available ? 'hoạt động' : 'tắt'}`}
         >
           <span
             className={cn(
               'h-1.5 w-1.5 rounded-full',
-              dockerStatus?.available && 'bg-emerald-500',
+              dockerStatus?.available && 'bg-emerald-600',
               dockerStatus && !dockerStatus.available && 'bg-amber-500',
-              !dockerStatus && 'bg-muted-foreground',
+              !dockerStatus && 'bg-slate-400',
             )}
             aria-hidden="true"
           />
           <span>
-            {t('status.docker')}: {dockerStatus === null ? '...' : dockerStatus.available ? t('status.live') : t('status.offline')}
+            {t('status.docker')}:{' '}
+            {dockerStatus === null
+              ? '...'
+              : dockerStatus.available
+                ? t('status.live')
+                : t('status.offline')}
           </span>
         </Badge>
 
         <div className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
 
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon-sm"
           onClick={() => void triggerGlobalRefresh()}
           disabled={isRefreshing}
@@ -124,38 +133,13 @@ export function TopBar() {
           />
         </Button>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={toggleLang}
-          className="h-7 px-2 font-mono text-[11px] font-semibold"
-          aria-label="Toggle language"
-          title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
-        >
-          {lang === 'vi' ? 'VI' : 'EN'}
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => void toggleTheme()}
-          aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-          title={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
-        >
-          {resolvedTheme === 'dark' ? (
-            <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </Button>
-
         {user && (
           <>
             <div className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-            <Badge variant="outline" className="gap-1 font-mono text-[11px]">
-              <User className="h-3 w-3" aria-hidden="true" />
+            <div className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 font-mono text-[11px] font-medium text-foreground">
+              <User className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
               <span>{user.username}</span>
-            </Badge>
+            </div>
             <Button
               variant="ghost"
               size="icon-sm"
