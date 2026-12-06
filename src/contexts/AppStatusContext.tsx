@@ -83,17 +83,29 @@ export function AppStatusProvider({ children }: { children: React.ReactNode }) {
     [activeEnvId],
   );
 
+  const fetchHealthOnly = React.useCallback(async () => {
+    try {
+      const h = await apiClient.getSystemHealth();
+      setHealth(h);
+      setBackendState('online');
+    } catch {
+      setHealth(null);
+      setBackendState('offline');
+    }
+  }, []);
+
   React.useEffect(() => {
     setDockerStatus(null);
     setHostname(null);
     void fetchCoreStatus(true, activeEnvId);
+    // Heartbeat checks only lightweight backend health (0 SSH calls) every 30s
     const interval = window.setInterval(() => {
-      void fetchCoreStatus(false, activeEnvId);
-    }, 15000);
+      void fetchHealthOnly();
+    }, 30000);
     return () => {
       window.clearInterval(interval);
     };
-  }, [activeEnvId, fetchCoreStatus]);
+  }, [activeEnvId, fetchCoreStatus, fetchHealthOnly]);
 
   const applySettings = React.useCallback((next: AppSettings) => {
     setSettings(next);

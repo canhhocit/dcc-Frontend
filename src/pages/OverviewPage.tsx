@@ -23,7 +23,6 @@ import { LoadTimeSeriesPanel } from '@/components/charts/LoadTimeSeriesPanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ErrorState } from '@/components/common/ErrorState';
 import { DeploymentSiteChecker } from '@/components/common/DeploymentSiteChecker';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import {
@@ -85,8 +84,20 @@ export function OverviewPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<{ message: string; code?: string } | null>(null);
 
+  // Instant offline detection from RootServerStatus SSE (avoids waiting on SSH timeout)
+  const knownOfflineStatus = React.useMemo(() => {
+    if (!activeEnvId || activeEnvId === 'local') return null;
+    const direct = rootStatuses.find((s) => s.envId === activeEnvId);
+    if (direct && direct.status === 'OFFLINE') return direct;
+    if (activeEnv?.jumpEnvId) {
+      const jump = rootStatuses.find((s) => s.envId === activeEnv.jumpEnvId);
+      if (jump && jump.status === 'OFFLINE') return jump;
+    }
+    return null;
+  }, [activeEnv, activeEnvId, rootStatuses]);
+
   const { history, latest, seedHistory } = useMetricsStream({
-    enabled: !error && Boolean(activeEnvId),
+    enabled: !error && !knownOfflineStatus && Boolean(activeEnvId),
     maxPoints,
     envId: activeEnvId,
   });
@@ -96,6 +107,16 @@ export function OverviewPage() {
     if (!activeEnvId) {
       setOverview(null);
       setDocker(null);
+      setLoading(false);
+      return;
+    }
+    if (knownOfflineStatus) {
+      setOverview(null);
+      setDocker(null);
+      setError({
+        message: `Máy chủ ${knownOfflineStatus.name} (${knownOfflineStatus.host}:${knownOfflineStatus.port}) hiện đang tắt hoặc không phản hồi kết nối SSH.${knownOfflineStatus.error ? ` (${knownOfflineStatus.error})` : ''}`,
+        code: 'SSH_HOST_OFFLINE',
+      });
       setLoading(false);
       return;
     }
@@ -118,7 +139,7 @@ export function OverviewPage() {
       const err = overviewRes.reason;
       setOverview(null);
       setError({
-        message: err instanceof Error ? err.message : 'Unable to load system overview',
+        message: err instanceof Error ? err.message : 'Không thể kết nối SSH tới máy chủ này',
         code: err instanceof ApiClientError ? err.code : undefined,
       });
     }
@@ -137,7 +158,7 @@ export function OverviewPage() {
     const hasCustomChecks =
       activeEnv.type === 'SSH_LINUX' &&
       ((activeEnv.pinnedServices?.length ?? 0) > 0 || Boolean(activeEnv.healthCheckUrl));
-    if (hasCustomChecks) {
+    if (hasCustomChecks && overviewRes.status === 'fulfilled') {
       apiClient
         .getEnvironmentSummary(activeEnvId)
         .then(setEnvSummary)
@@ -147,7 +168,7 @@ export function OverviewPage() {
     }
 
     setLoading(false);
-  }, [activeEnv, activeEnvId, maxPoints, seedHistory, setDockerStatus, setHostname]);
+  }, [activeEnv, activeEnvId, knownOfflineStatus, maxPoints, seedHistory, setDockerStatus, setHostname]);
 
   React.useEffect(() => {
     setLoading(true);
@@ -216,7 +237,15 @@ export function OverviewPage() {
 
   if (loading) {
     return (
-      <div className="space-y-5" aria-busy="true" aria-label="Loading system overview">
+      <div className="space-y-4" aria-busy="true" aria-label="Đang kết nối máy chủ">
+        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-white px-4 py-2.5 text-xs text-muted-foreground">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-blue-500" aria-hidden="true" />
+          <span>
+            Đang kết nối SSH tới <strong className="text-foreground">{activeEnv?.name ?? activeEnvId}</strong>
+            {activeEnv?.host ? <span className="ml-1 font-mono">({activeEnv.host}:{activeEnv.port})</span> : null}
+            … (tự động báo lỗi sau tối đa 4 giây nếu máy đang tắt)
+          </span>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <Card key={i}>
@@ -228,20 +257,6 @@ export function OverviewPage() {
             </Card>
           ))}
         </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <CardContent className="space-y-3 p-4">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-28 w-full" />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="space-y-3 p-4">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-28 w-full" />
-            </CardContent>
-          </Card>
-        </div>
       </div>
     );
   }
@@ -252,9 +267,9 @@ export function OverviewPage() {
         <CardContent className="flex flex-col items-center py-12 text-center space-y-3">
           <Server className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-foreground">No server configured yet</h2>
+            <h2 className="text-sm font-semibold text-foreground">Chưa chọn máy chủ giám sát</h2>
             <p className="max-w-md text-xs text-muted-foreground">
-              Add your own Remote SSH server or connect Vercel / Render / Neon / Supabase in Cloud Apps to start monitoring.
+              Chọn hoặc thêm máy chủ SSH ở mục Máy chủ để bắt đầu theo dõi tài nguyên và dịch vụ.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -262,14 +277,8 @@ export function OverviewPage() {
               to="/servers"
               className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
-              Add Remote Server
+              Quản lý máy chủ
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-            <Link
-              to="/cloud-apps"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-xs font-medium text-foreground hover:bg-accent"
-            >
-              Cloud Apps
             </Link>
           </div>
         </CardContent>
@@ -278,16 +287,58 @@ export function OverviewPage() {
   }
 
   if (error && !overview) {
+    const onlineRoots = displayRootServers.filter((s) => s.state === 'ONLINE' && s.envId !== activeEnvId);
     return (
-      <ErrorState
-        title="Unable to load system metrics"
-        message={error.message}
-        code={error.code}
-        onRetry={() => {
-          setLoading(true);
-          void loadData();
-        }}
-      />
+      <div className="space-y-4">
+        <DeploymentSiteChecker />
+        <Card className="border-amber-200 bg-amber-50/40">
+          <CardContent className="space-y-3 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Máy chủ {activeEnv?.name ?? activeEnvId} đang tắt hoặc không phản hồi SSH
+                  </h2>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {error.message}
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Lưu ý: Nếu máy chủ này là máy dự phòng Cold Standby (ví dụ <span className="font-mono">dr-standby-01</span>) hoặc đang trong kịch bản diễn tập tắt máy/rút mạng, đây là trạng thái đúng thực tế.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  void loadData();
+                }}
+                className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-white px-3 text-xs font-medium text-foreground hover:bg-slate-50"
+              >
+                Thử kết nối lại
+              </button>
+            </div>
+            {onlineRoots.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-3">
+                <span className="text-[11px] font-medium text-muted-foreground">Chuyển nhanh sang máy chủ đang hoạt động:</span>
+                {onlineRoots.map((srv) => (
+                  <button
+                    key={srv.envId}
+                    type="button"
+                    onClick={() => setActiveEnvId(srv.envId)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <span>{srv.name}</span>
+                    <span className="font-mono text-[10px] opacity-80">{srv.host}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
