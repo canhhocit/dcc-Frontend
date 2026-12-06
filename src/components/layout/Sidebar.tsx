@@ -7,11 +7,13 @@ import {
   FileText,
   GitBranch,
   GitMerge,
+  HardDrive,
   MousePointerClick,
   ScrollText,
   Server,
   Settings,
   Terminal,
+  TerminalSquare,
 } from 'lucide-react';
 import { useAppStatus } from '@/contexts/AppStatusContext';
 import { useLanguage, type TranslationKey } from '@/contexts/LanguageContext';
@@ -31,6 +33,8 @@ const NAV_ITEMS: ReadonlyArray<{
   { to: '/portal-analytics', labelKey: 'nav.portalAnalytics', icon: MousePointerClick, end: false },
   { to: '/argocd', labelKey: 'nav.argocd', icon: GitMerge, end: false },
   { to: '/docker', labelKey: 'nav.docker', icon: Container, end: false },
+  { to: '/storage', labelKey: 'nav.minioStorage', icon: HardDrive, end: false },
+  { to: '/web-terminal', labelKey: 'nav.webTerminal', icon: TerminalSquare, end: false },
   { to: '/logs', labelKey: 'nav.logs', icon: ScrollText, end: false },
   { to: '/logs-viewer', labelKey: 'nav.logsViewer', icon: FileText, end: false },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings, end: false },

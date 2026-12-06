@@ -19,6 +19,8 @@ import { CloudAppsPage } from '@/pages/CloudAppsPage';
 import { MonitoringPage } from '@/pages/MonitoringPage';
 import { PortalAnalyticsPage } from '@/pages/PortalAnalyticsPage';
 import { LogViewerPage } from '@/pages/LogViewerPage';
+import { MinioStoragePage } from '@/pages/MinioStoragePage';
+import { WebTerminalPage } from '@/pages/WebTerminalPage';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -57,6 +59,8 @@ export function AppRoutes() {
         <Route path="/docker" element={<DockerPage />} />
         <Route path="/containers" element={<Navigate to="/docker?tab=containers" replace />} />
         <Route path="/images" element={<Navigate to="/docker?tab=images" replace />} />
+        <Route path="/storage" element={<MinioStoragePage />} />
+        <Route path="/web-terminal" element={<WebTerminalPage />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/logs-viewer" element={<LogViewerPage />} />
         <Route path="/audit" element={<AuditPage />} />

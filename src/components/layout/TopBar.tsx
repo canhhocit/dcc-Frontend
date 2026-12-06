@@ -19,6 +19,8 @@ const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/docker': 'title.docker',
   '/containers': 'title.docker',
   '/images': 'title.docker',
+  '/storage': 'title.minioStorage',
+  '/web-terminal': 'title.webTerminal',
   '/logs': 'title.logs',
   '/audit': 'title.audit',
   '/settings': 'title.settings',
