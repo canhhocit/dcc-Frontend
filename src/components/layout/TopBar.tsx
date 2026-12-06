@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 
 const PAGE_TITLE_KEYS: Record<string, TranslationKey> = {
   '/': 'title.overview',
+  '/dcdr-topology': 'title.dcdrTopology',
   '/servers': 'title.servers',
   '/services': 'title.services',
   '/cicd': 'title.cicd',

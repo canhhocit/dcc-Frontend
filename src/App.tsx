@@ -21,6 +21,7 @@ import { PortalAnalyticsPage } from '@/pages/PortalAnalyticsPage';
 import { LogViewerPage } from '@/pages/LogViewerPage';
 import { MinioStoragePage } from '@/pages/MinioStoragePage';
 import { WebTerminalPage } from '@/pages/WebTerminalPage';
+import { DcDrTopologyPage } from '@/pages/DcDrTopologyPage';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -49,6 +50,7 @@ export function AppRoutes() {
         }
       >
         <Route path="/" element={<OverviewPage />} />
+        <Route path="/dcdr-topology" element={<DcDrTopologyPage />} />
         <Route path="/servers" element={<ServersPage />} />
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/cicd" element={<CicdPage />} />

@@ -8,6 +8,7 @@ const TRANSLATIONS = {
   en: {
     // Sidebar & Navigation
     'nav.overview': 'Overview',
+    'nav.dcdrTopology': 'DC–DR Live Map',
     'nav.servers': 'Servers',
     'nav.services': 'VM Services',
     'nav.cicd': 'CI/CD & Deploy',
@@ -25,6 +26,7 @@ const TRANSLATIONS = {
 
     // TopBar Page Titles
     'title.overview': 'System Overview',
+    'title.dcdrTopology': 'DC–DR Live Topology & Drill Monitor',
     'title.servers': 'Servers',
     'title.services': 'VM Services & Journalctl',
     'title.cicd': 'CI/CD & Deploy Monitors',
@@ -244,6 +246,7 @@ const TRANSLATIONS = {
   vi: {
     // Sidebar & Navigation
     'nav.overview': 'Tổng quan',
+    'nav.dcdrTopology': 'Mô hình DC–DR',
     'nav.servers': 'Máy chủ',
     'nav.services': 'Dịch vụ VM',
     'nav.cicd': 'CI/CD & Deploy',
@@ -261,6 +264,7 @@ const TRANSLATIONS = {
 
     // TopBar Page Titles
     'title.overview': 'Tổng quan hệ thống',
+    'title.dcdrTopology': 'Mô hình DC–DR & Diễn tập thực tế',
     'title.servers': 'Quản lý máy chủ',
     'title.services': 'Dịch vụ VM & Nhật ký',
     'title.cicd': 'CI/CD & Theo dõi Deploy',

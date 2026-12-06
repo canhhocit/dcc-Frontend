@@ -9,6 +9,7 @@ import {
   GitMerge,
   HardDrive,
   MousePointerClick,
+  Network,
   ScrollText,
   Server,
   Settings,
@@ -26,6 +27,7 @@ const NAV_ITEMS: ReadonlyArray<{
   end: boolean;
 }> = [
   { to: '/', labelKey: 'nav.overview', icon: Activity, end: true },
+  { to: '/dcdr-topology', labelKey: 'nav.dcdrTopology', icon: Network, end: false },
   { to: '/servers', labelKey: 'nav.servers', icon: Server, end: false },
   { to: '/services', labelKey: 'nav.services', icon: Cpu, end: false },
   { to: '/cicd', labelKey: 'nav.cicd', icon: GitBranch, end: false },
