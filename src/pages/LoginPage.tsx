@@ -57,6 +57,22 @@ export function LoginPage() {
     }
   };
 
+  const handleDemoLogin = async () => {
+    setMode('login');
+    setUsername('admin');
+    setPassword('admin123');
+    setError(null);
+    setSubmitting(true);
+    try {
+      await login('admin', 'admin123');
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Đăng nhập nhanh thất bại');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col justify-center bg-[#f6f8fa] px-4 py-10">
       <div className="mx-auto w-full max-w-4xl">
@@ -210,6 +226,18 @@ export function LoginPage() {
                     )}
                     {mode === 'login' ? t('auth.loginBtn') : t('auth.registerBtn')}
                   </Button>
+
+                  {mode === 'login' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-9 w-full text-xs"
+                      disabled={submitting}
+                      onClick={() => void handleDemoLogin()}
+                    >
+                      {t('auth.demoBtn')}
+                    </Button>
+                  )}
                 </form>
               </CardContent>
             </Card>
